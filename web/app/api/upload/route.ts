@@ -4,7 +4,6 @@ import {
   isAllowedQrContentType,
   isAllowedReceiptContentType,
   isStoreFloorStaffOnly,
-  MAX_UPLOAD_BYTES,
   requireSellerSession,
   requireUserSession,
   sanitizeUploadFilename,
@@ -65,8 +64,6 @@ export async function POST(request: Request) {
   const purpose = parsePurpose(form.get("purpose"))
   const filename = file.name || "upload"
   const contentType = inferContentType(file)
-  const fileSize = file.size
-
   const session =
     purpose === "receipt" || purpose === "category" || purpose === "service"
       ? await requireUserSession()
@@ -182,13 +179,6 @@ export async function POST(request: Request) {
     )
   }
 
-  if (!Number.isFinite(fileSize) || fileSize > MAX_UPLOAD_BYTES) {
-    return NextResponse.json(
-      { error: `File size must be between 1 byte and ${MAX_UPLOAD_BYTES} bytes.` },
-      { status: 400 }
-    )
-  }
-
   if (purpose === "receipt") {
     try {
       await assertBuyerCanUploadReceipt(
@@ -228,7 +218,7 @@ export async function POST(request: Request) {
     await putStoredObject(key, body, contentType)
 
     const publicUrl = productImageApiPath(key)
-    return NextResponse.json({ publicUrl, maxBytes: MAX_UPLOAD_BYTES })
+    return NextResponse.json({ publicUrl })
   } catch (error) {
     console.error("Upload error:", error)
     return NextResponse.json({ error: "Failed to store upload" }, { status: 500 })

@@ -137,8 +137,6 @@ export async function requireManagerSession() {
   return session
 }
 
-export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024
-
 const PRODUCT_MEDIA_PATH = /^\/api\/images\/products\/[a-zA-Z0-9._/-]+$/
 const SELLER_QR_PATH = /^\/api\/images\/sellers\/[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+$/
 const SELLER_CATEGORY_IMAGE_PATH =

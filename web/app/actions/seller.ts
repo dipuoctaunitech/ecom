@@ -20,10 +20,9 @@ import {
   isValidSellerQrUrl,
 } from "@/lib/auth-guards"
 import { resolveProductImageUrl } from "@/lib/images"
-import { assertValidLoyaltyPoints, PRODUCT_MEDIA_MAX } from "@/lib/product-meta"
+import { assertValidLoyaltyPoints } from "@/lib/product-meta"
 import {
   PRODUCT_IMPORT_BATCH_SIZE,
-  PRODUCT_SHEET_MAX_ROWS,
   validateProductSheetRow,
   type ProductSheetRow,
 } from "@/lib/product-sheet"
@@ -364,11 +363,6 @@ export async function updateSellerProduct(
       : undefined
 
   if (data.images !== undefined) {
-    if (data.images.length > PRODUCT_MEDIA_MAX) {
-      throw new Error(
-        `You can upload up to ${PRODUCT_MEDIA_MAX} photos or videos.`
-      )
-    }
     if (!data.images.every(isValidProductImageUrl)) {
       throw new Error("All product media must be uploaded through the app.")
     }
@@ -453,7 +447,7 @@ function uniqueProductIds(productIds: string[]): string[] {
   if (!Array.isArray(productIds)) return []
   return Array.from(
     new Set(productIds.filter((id) => typeof id === "string" && id.trim()))
-  ).slice(0, PRODUCT_SHEET_MAX_ROWS)
+  )
 }
 
 function revalidateProductPaths() {

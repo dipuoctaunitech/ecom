@@ -24,6 +24,10 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   outputFileTracingRoot: path.join(__dirname, ".."),
   serverExternalPackages: ["@prisma/client", "@prisma/adapter-pg", "pg", "bcryptjs"],
+  experimental: {
+    serverActions: { bodySizeLimit: Number.MAX_SAFE_INTEGER },
+    middlewareClientMaxBodySize: Number.MAX_SAFE_INTEGER,
+  },
   async headers() {
     return [
       {

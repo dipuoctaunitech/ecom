@@ -4,7 +4,6 @@ import {
   isBlankProductSheetRow,
   matchProductSheetHeaders,
   PRODUCT_SHEET_COLUMNS,
-  PRODUCT_SHEET_MAX_ROWS,
   PRODUCT_SHEET_NAME,
   type ProductSheetKey,
   type ProductSheetRow,
@@ -69,7 +68,6 @@ function buildWorkbook(rows: ProductSheetRow[], categoryNames: string[]) {
       "Photos",
       "Add photos and videos from Track Products → Edit after importing.",
     ],
-    ["Limit", `Up to ${PRODUCT_SHEET_MAX_ROWS} rows per upload.`],
   ])
   guide["!cols"] = [{ wch: 18 }, { wch: 90 }]
 
@@ -191,10 +189,5 @@ export function rowsFromRawSheet(
     .filter((row) => !isBlankProductSheetRow(row))
 
   if (rows.length === 0) throw new Error("No product rows found under the headers.")
-  if (rows.length > PRODUCT_SHEET_MAX_ROWS) {
-    throw new Error(
-      `This sheet has ${rows.length} rows. Upload up to ${PRODUCT_SHEET_MAX_ROWS} at a time.`
-    )
-  }
   return rows
 }

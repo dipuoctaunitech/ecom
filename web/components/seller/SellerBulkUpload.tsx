@@ -23,7 +23,6 @@ import {
   newCategoryNames,
   PRODUCT_IMPORT_BATCH_SIZE,
   PRODUCT_SHEET_COLUMNS,
-  PRODUCT_SHEET_MAX_ROWS,
   productToSheetRow,
   validateProductSheetRow,
   type ProductSheetKey,
@@ -594,8 +593,7 @@ export default function SellerBulkUpload({
             {isReading ? "Reading sheet…" : "Drop your Excel sheet here or click to browse"}
           </span>
           <span className="text-xs text-ink-muted">
-            .xlsx, .xls or .csv · up to {PRODUCT_SHEET_MAX_ROWS} products · use
-            the template for the right columns
+            .xlsx, .xls or .csv · use the template for the right columns
           </span>
         </button>
       ) : (
@@ -773,7 +771,6 @@ export default function SellerBulkUpload({
               <button
                 type="button"
                 onClick={addRow}
-                disabled={drafts.length >= PRODUCT_SHEET_MAX_ROWS}
                 className="inline-flex items-center gap-1.5 font-medium uppercase tracking-wide text-ink-muted transition-colors hover:text-ink disabled:opacity-50"
               >
                 <Plus className="h-3.5 w-3.5" strokeWidth={2} />

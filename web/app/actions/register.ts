@@ -5,7 +5,6 @@ import { headers } from "next/headers"
 import { productImageApiPath } from "@/lib/images"
 import {
   isAllowedQrContentType,
-  MAX_UPLOAD_BYTES,
   sanitizeUploadFilename,
 } from "@/lib/auth-guards"
 import { getClientIp } from "@/lib/client-ip"
@@ -101,10 +100,6 @@ async function storePetImage(
   if (!isAllowedQrContentType(contentType)) {
     throw new Error("Pet image must be a JPEG, PNG, WebP, or GIF.")
   }
-  if (file.size > MAX_UPLOAD_BYTES) {
-    throw new Error(`Pet image must be ${MAX_UPLOAD_BYTES} bytes or less.`)
-  }
-
   const safeFilename = sanitizeUploadFilename(file.name || "pet.jpg")
   const key = `pets/${ownerId}/${Date.now()}-${safeFilename}`
   const body = Buffer.from(await file.arrayBuffer())

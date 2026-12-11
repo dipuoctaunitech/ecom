@@ -4,7 +4,6 @@ import {
   normalizeTag,
   PRODUCT_ANIMALS_MAX,
   PRODUCT_BRAND_MAX,
-  PRODUCT_MEDIA_MAX,
   PRODUCT_TAG_MAX,
   PRODUCT_TAGS_MAX,
 } from "@/lib/product-meta"
@@ -19,7 +18,6 @@ export const OFFER_GROUP_DESCRIPTION_MAX = 280
 export const PASSWORD_MIN_LENGTH = 8
 
 export {
-  PRODUCT_MEDIA_MAX,
   PRODUCT_BRAND_MAX,
   PRODUCT_TAG_MAX,
   PRODUCT_TAGS_MAX,
@@ -212,11 +210,6 @@ export function assertValidProductAnimals(
 export function assertValidProductMedia(images: string[]): string[] {
   if (images.length === 0) {
     throw new Error("Upload at least one photo or video.")
-  }
-  if (images.length > PRODUCT_MEDIA_MAX) {
-    throw new Error(
-      `You can upload up to ${PRODUCT_MEDIA_MAX} photos or videos.`
-    )
   }
   return images
 }

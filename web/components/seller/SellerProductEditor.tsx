@@ -11,7 +11,6 @@ import { resolveProductImageUrl } from "@/lib/images"
 import {
   normalizeTag,
   PRODUCT_ANIMALS,
-  PRODUCT_MEDIA_MAX,
   PRODUCT_TAGS_MAX,
 } from "@/lib/product-meta"
 import { uploadFile } from "@/lib/upload-client"
@@ -69,10 +68,6 @@ export default function SellerProductEditor({
     const files = Array.from(e.target.files || [])
     e.target.value = ""
     if (files.length === 0) return
-    if (files.length > PRODUCT_MEDIA_MAX - images.length) {
-      setError(`You can upload up to ${PRODUCT_MEDIA_MAX} photos or videos total.`)
-      return
-    }
 
     setIsUploading(true)
     setError("")
@@ -81,7 +76,7 @@ export default function SellerProductEditor({
       for (const file of files) {
         uploaded.push(await uploadFile({ file, purpose: "product" }))
       }
-      setImages((current) => [...current, ...uploaded].slice(0, PRODUCT_MEDIA_MAX))
+      setImages((current) => [...current, ...uploaded])
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed")
     } finally {
@@ -199,7 +194,7 @@ export default function SellerProductEditor({
         <div className="flex items-baseline justify-between">
           <label className={labelClass}>Photos & Videos</label>
           <span className="text-xs tabular-nums text-ink-muted">
-            {images.length}/{PRODUCT_MEDIA_MAX}
+            {images.length}
           </span>
         </div>
         <div className="mt-2 flex flex-wrap gap-3">
@@ -236,19 +231,17 @@ export default function SellerProductEditor({
               </button>
             </div>
           ))}
-          {images.length < PRODUCT_MEDIA_MAX && (
-            <label className="flex h-20 w-20 cursor-pointer items-center justify-center border border-dashed border-line text-center text-[11px] text-ink-muted transition-colors hover:border-ink/40 hover:text-ink">
-              {isUploading ? "Uploading…" : "+ Add"}
-              <input
-                type="file"
-                accept="image/*,video/mp4,video/webm,video/ogg,video/quicktime"
-                multiple
-                onChange={handleUpload}
-                disabled={isUploading || isSaving}
-                className="hidden"
-              />
-            </label>
-          )}
+          <label className="flex h-20 w-20 cursor-pointer items-center justify-center border border-dashed border-line text-center text-[11px] text-ink-muted transition-colors hover:border-ink/40 hover:text-ink">
+            {isUploading ? "Uploading…" : "+ Add"}
+            <input
+              type="file"
+              accept="image/*,video/mp4,video/webm,video/ogg,video/quicktime"
+              multiple
+              onChange={handleUpload}
+              disabled={isUploading || isSaving}
+              className="hidden"
+            />
+          </label>
         </div>
       </div>
 

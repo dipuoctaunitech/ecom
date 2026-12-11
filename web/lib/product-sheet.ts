@@ -12,7 +12,6 @@ import {
   PRODUCT_TITLE_MAX,
 } from "@/lib/validation"
 
-export const PRODUCT_SHEET_MAX_ROWS = 5000
 /** Rows sent to the server per import call; larger sheets are imported in batches. */
 export const PRODUCT_IMPORT_BATCH_SIZE = 200
 export const PRODUCT_SHEET_NAME = "Products"

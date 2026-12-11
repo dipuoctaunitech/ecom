@@ -11,7 +11,6 @@ import {
   loyaltyPointsFromPercent,
   loyaltyPointsPercentOfPrice,
   PRODUCT_ANIMALS,
-  PRODUCT_MEDIA_MAX,
   PRODUCT_TAG_MAX,
   PRODUCT_TAGS_MAX,
 } from "@/lib/product-meta";
@@ -76,8 +75,6 @@ export default function SellerAddProduct({
     );
   };
 
-  const slotsLeft = PRODUCT_MEDIA_MAX - mediaUrls.length;
-
   const addTagsFromDraft = (raw: string) => {
     const parts = raw
       .split(/[,]+/)
@@ -104,13 +101,6 @@ export default function SellerAddProduct({
     e.target.value = "";
     if (files.length === 0) return;
 
-    if (files.length > slotsLeft) {
-      setError(
-        `You can upload up to ${PRODUCT_MEDIA_MAX} photos or videos total.`
-      );
-      return;
-    }
-
     setIsUploading(true);
     setError("");
 
@@ -122,7 +112,7 @@ export default function SellerAddProduct({
         uploadedUrls.push(publicUrl);
       }
 
-      setMediaUrls((prev) => [...prev, ...uploadedUrls].slice(0, PRODUCT_MEDIA_MAX));
+      setMediaUrls((prev) => [...prev, ...uploadedUrls]);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed");
     } finally {
@@ -211,7 +201,7 @@ export default function SellerAddProduct({
           Add Product
         </h2>
         <p className="mt-2 text-sm text-ink-muted">
-          Save a listing with up to {PRODUCT_MEDIA_MAX} photos or videos,
+          Save a listing with photos or videos,
           description, brand, animals, categories, and filter tags. Quantity
           stays editable after you list.
         </p>
@@ -661,7 +651,7 @@ export default function SellerAddProduct({
               Photos & Videos
             </label>
             <span className="text-xs tabular-nums text-ink-muted">
-              {mediaUrls.length}/{PRODUCT_MEDIA_MAX}
+              {mediaUrls.length}
             </span>
           </div>
           <input
@@ -669,12 +659,11 @@ export default function SellerAddProduct({
             accept="image/*,video/mp4,video/webm,video/ogg,video/quicktime"
             multiple
             onChange={handleMediaUpload}
-            disabled={isUploading || isSubmitting || slotsLeft <= 0}
+            disabled={isUploading || isSubmitting}
             className="mt-2 w-full text-sm text-ink-muted file:mr-4 file:border file:border-line file:bg-surface-elevated file:px-4 file:py-2 file:text-xs file:font-medium file:uppercase file:tracking-wide file:text-ink"
           />
           <p className="mt-2 text-xs text-ink-muted">
-            Up to {PRODUCT_MEDIA_MAX} uploads. Photos and videos (MP4, WebM,
-            OGG, MOV).
+            Photos and videos (MP4, WebM, OGG, MOV).
           </p>
           {isUploading && (
             <p className="mt-2 text-sm text-ink-muted">Uploading media…</p>

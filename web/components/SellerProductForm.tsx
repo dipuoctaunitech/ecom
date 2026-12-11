@@ -6,7 +6,6 @@ import { createProduct } from "@/app/actions/product";
 import { uploadFile } from "@/lib/upload-client";
 import {
   PRODUCT_ANIMALS,
-  PRODUCT_MEDIA_MAX,
   PRODUCT_TAG_MAX,
   PRODUCT_TAGS_MAX,
 } from "@/lib/product-meta";
@@ -25,8 +24,6 @@ export default function SellerProductForm() {
   const [tagDraft, setTagDraft] = useState("");
   const [selectedAnimals, setSelectedAnimals] = useState<string[]>([]);
   const [error, setError] = useState("");
-
-  const slotsLeft = PRODUCT_MEDIA_MAX - mediaUrls.length;
 
   const addTagsFromDraft = (raw: string) => {
     const parts = raw
@@ -54,13 +51,6 @@ export default function SellerProductForm() {
     e.target.value = "";
     if (files.length === 0) return;
 
-    if (files.length > slotsLeft) {
-      setError(
-        `You can upload up to ${PRODUCT_MEDIA_MAX} photos or videos total.`
-      );
-      return;
-    }
-
     setIsUploading(true);
     setError("");
 
@@ -72,9 +62,7 @@ export default function SellerProductForm() {
         uploadedUrls.push(publicUrl);
       }
 
-      setMediaUrls((prev) =>
-        [...prev, ...uploadedUrls].slice(0, PRODUCT_MEDIA_MAX)
-      );
+      setMediaUrls((prev) => [...prev, ...uploadedUrls]);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed");
     } finally {
@@ -248,18 +236,18 @@ export default function SellerProductForm() {
 
         <div className="border-t pt-4">
           <label className="mb-2 block text-sm font-medium">
-            Photos & Videos ({mediaUrls.length}/{PRODUCT_MEDIA_MAX})
+            Photos & Videos ({mediaUrls.length})
           </label>
           <input
             type="file"
             accept="image/*,video/mp4,video/webm,video/ogg,video/quicktime"
             multiple
             onChange={handleMediaUpload}
-            disabled={isUploading || isSubmitting || slotsLeft <= 0}
+            disabled={isUploading || isSubmitting}
             className="w-full text-sm text-gray-500 file:mr-4 file:rounded-md file:border-0 file:bg-blue-50 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-blue-700 hover:file:bg-blue-100"
           />
           <p className="mt-2 text-sm text-gray-500">
-            Upload up to {PRODUCT_MEDIA_MAX} images or videos.
+            Upload images or videos.
           </p>
           {isUploading && (
             <p className="mt-2 text-sm text-blue-600">Uploading…</p>

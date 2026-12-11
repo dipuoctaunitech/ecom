@@ -10,7 +10,6 @@ export const PRODUCT_ANIMALS = [
 
 export type ProductAnimal = (typeof PRODUCT_ANIMALS)[number]
 
-export const PRODUCT_MEDIA_MAX = 5
 export const PRODUCT_TAG_MAX = 40
 export const PRODUCT_TAGS_MAX = 20
 export const PRODUCT_BRAND_MAX = 80
