@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Download,
   FileSpreadsheet,
+  Columns3,
   Plus,
   Trash2,
   Upload,
@@ -25,6 +26,28 @@ import {
   type ProductSheetKey,
   type ProductSheetRow,
 } from "@/lib/product-sheet"
+import type { RawProductSheet } from "@/lib/product-sheet-xlsx"
+
+const REQUIRED_KEYS: ProductSheetKey[] = [
+  "title",
+  "description",
+  "brand",
+  "animals",
+  "tags",
+  "categories",
+  "price",
+  "stock",
+]
+
+const DEFAULT_PLACEHOLDERS: Partial<Record<ProductSheetKey, string>> = {
+  description: "Leave blank to use the product title",
+  brand: "e.g. namma pets Club",
+  animals: "e.g. Dogs, Cats",
+  tags: "e.g. food, treats",
+  categories: "e.g. Food",
+  price: "e.g. 499",
+  stock: "e.g. 10",
+}
 
 type DraftRow = {
   key: string
@@ -71,6 +94,12 @@ export default function SellerBulkUpload({
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [drafts, setDrafts] = useState<DraftRow[]>([])
   const [fileName, setFileName] = useState("")
+  const [rawSheet, setRawSheet] = useState<RawProductSheet | null>(null)
+  const [mapping, setMapping] = useState<(ProductSheetKey | null)[]>([])
+  const [fieldDefaults, setFieldDefaults] = useState<
+    Partial<Record<ProductSheetKey, string>>
+  >({})
+  const [isMapping, setIsMapping] = useState(false)
   const [error, setError] = useState("")
   const [summary, setSummary] = useState<{
     created: number
@@ -109,23 +138,67 @@ export default function SellerBulkUpload({
       )
     : validated
 
+  const buildDrafts = async (
+    sheet: RawProductSheet,
+    columnMapping: (ProductSheetKey | null)[],
+    defaults: Partial<Record<ProductSheetKey, string>>
+  ) => {
+    const { rowsFromRawSheet } = await loadSheetTools()
+    const rows = rowsFromRawSheet(sheet, columnMapping).map((row) => {
+      const next = { ...row }
+      for (const [key, value] of Object.entries(defaults) as [
+        ProductSheetKey,
+        string,
+      ][]) {
+        if (!next[key].trim() && value.trim()) next[key] = value.trim()
+      }
+      if (!next.description.trim() && next.title.trim()) {
+        next.description = next.title
+      }
+      return next
+    })
+    setDrafts(rows.map(toDraft))
+    setOnlyIssues(false)
+    setIsMapping(false)
+  }
+
   const handleFile = async (file: File | undefined) => {
     if (!file) return
     setError("")
     setSummary(null)
     setIsReading(true)
     try {
-      const { readProductSheet } = await loadSheetTools()
-      const rows = await readProductSheet(file)
-      setDrafts(rows.map(toDraft))
+      const { readRawProductSheet } = await loadSheetTools()
+      const sheet = await readRawProductSheet(file)
+      setRawSheet(sheet)
+      setMapping(sheet.mapping)
+      setFieldDefaults({})
       setFileName(file.name)
-      setOnlyIssues(false)
+      setDrafts([])
+      if (sheet.mapping.includes("title")) {
+        await buildDrafts(sheet, sheet.mapping, {})
+      } else {
+        setIsMapping(true)
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't read that file.")
     } finally {
       setIsReading(false)
     }
   }
+
+  const applyMapping = async () => {
+    if (!rawSheet) return
+    setError("")
+    try {
+      await buildDrafts(rawSheet, mapping, fieldDefaults)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't apply columns.")
+    }
+  }
+
+  const mappedKeys = new Set(mapping.filter(Boolean))
+  const unmappedRequired = REQUIRED_KEYS.filter((key) => !mappedKeys.has(key))
 
   const updateCell = (key: string, column: ProductSheetKey, value: string) => {
     setDrafts((current) =>
@@ -148,6 +221,10 @@ export default function SellerBulkUpload({
 
   const reset = () => {
     setDrafts([])
+    setRawSheet(null)
+    setMapping([])
+    setFieldDefaults({})
+    setIsMapping(false)
     setFileName("")
     setError("")
     setOnlyIssues(false)
@@ -197,6 +274,7 @@ export default function SellerBulkUpload({
           failed: failed.size,
         })
         if (failed.size > 0) setOnlyIssues(true)
+        setRawSheet(null)
         router.refresh()
       } catch (err) {
         setError(err instanceof Error ? err.message : "Import failed.")
@@ -286,7 +364,148 @@ export default function SellerBulkUpload({
         }}
       />
 
-      {drafts.length === 0 ? (
+      {isMapping && rawSheet ? (
+        <div className="border border-line bg-surface p-6">
+          <div className="flex flex-col gap-1">
+            <h3 className="inline-flex items-center gap-2 font-display text-lg font-medium text-ink">
+              <Columns3 className="h-4 w-4" strokeWidth={1.75} />
+              Match your columns
+            </h3>
+            <p className="text-sm text-ink-muted">
+              <span className="font-medium text-ink">{fileName}</span> · sheet
+              “{rawSheet.sheetName}” · {rawSheet.dataRows.length} rows. Tell us
+              which column holds what. Columns set to “Skip” are ignored.
+            </p>
+          </div>
+
+          <div className="mt-5 overflow-x-auto border border-line bg-surface-elevated">
+            <table className="min-w-full divide-y divide-line text-sm">
+              <thead className="bg-surface">
+                <tr>
+                  <th className="px-4 py-2.5 text-left text-xs font-medium uppercase tracking-[0.12em] text-ink-muted">
+                    Your column
+                  </th>
+                  <th className="px-4 py-2.5 text-left text-xs font-medium uppercase tracking-[0.12em] text-ink-muted">
+                    Example
+                  </th>
+                  <th className="px-4 py-2.5 text-left text-xs font-medium uppercase tracking-[0.12em] text-ink-muted">
+                    Use as
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {rawSheet.headers.map((header, index) => {
+                  const sample =
+                    rawSheet.dataRows
+                      .map((cells) => cells[index])
+                      .find((value) => value && value.trim()) ?? ""
+                  return (
+                    <tr key={`${header}-${index}`}>
+                      <td className="px-4 py-2 font-medium text-ink">
+                        {header}
+                      </td>
+                      <td className="max-w-[260px] truncate px-4 py-2 text-ink-muted">
+                        {sample || "—"}
+                      </td>
+                      <td className="px-4 py-2">
+                        <select
+                          value={mapping[index] ?? ""}
+                          onChange={(e) =>
+                            setMapping((current) =>
+                              current.map((key, i) =>
+                                i === index
+                                  ? ((e.target.value || null) as ProductSheetKey | null)
+                                  : key
+                              )
+                            )
+                          }
+                          className={`w-48 border bg-surface-elevated px-2 py-1.5 text-sm focus:border-ink focus:outline-none ${
+                            mapping[index] ? "border-ink/40 text-ink" : "border-line text-ink-muted"
+                          }`}
+                        >
+                          <option value="">Skip</option>
+                          {PRODUCT_SHEET_COLUMNS.map((column) => (
+                            <option key={column.key} value={column.key}>
+                              {column.header}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {unmappedRequired.length > 0 && (
+            <div className="mt-6">
+              <p className="text-xs font-medium uppercase tracking-[0.12em] text-ink-muted">
+                Not in your sheet: same value for every row (optional)
+              </p>
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {unmappedRequired
+                  .filter((key) => key !== "title")
+                  .map((key) => {
+                    const column = PRODUCT_SHEET_COLUMNS.find((c) => c.key === key)
+                    return (
+                      <label key={key} className="block">
+                        <span className="text-xs text-ink-muted">
+                          {column?.header}
+                        </span>
+                        <input
+                          value={fieldDefaults[key] ?? ""}
+                          onChange={(e) =>
+                            setFieldDefaults((current) => ({
+                              ...current,
+                              [key]: e.target.value,
+                            }))
+                          }
+                          placeholder={DEFAULT_PLACEHOLDERS[key]}
+                          className="mt-1 w-full border border-line bg-surface-elevated px-3 py-2 text-sm focus:border-ink focus:outline-none"
+                        />
+                      </label>
+                    )
+                  })}
+              </div>
+              <p className="mt-2 text-xs text-ink-muted">
+                You can still change any value per row on the next screen.
+                {categoryNames.length > 0 &&
+                  ` Your categories: ${categoryNames.join(", ")}.`}
+              </p>
+            </div>
+          )}
+
+          <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex gap-4 text-xs">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="font-medium uppercase tracking-wide text-ink-muted transition-colors hover:text-ink"
+              >
+                Choose another file
+              </button>
+              <button
+                type="button"
+                onClick={reset}
+                className="font-medium uppercase tracking-wide text-ink-muted transition-colors hover:text-ink"
+              >
+                Cancel
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => void applyMapping()}
+              disabled={!mappedKeys.has("title")}
+              className="border border-ink bg-ink px-6 py-3 text-xs font-medium uppercase tracking-wide text-white transition-colors hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {mappedKeys.has("title")
+                ? "Continue to review"
+                : "Pick the Title column to continue"}
+            </button>
+          </div>
+        </div>
+      ) : drafts.length === 0 ? (
         <button
           type="button"
           onClick={() => fileInputRef.current?.click()}
@@ -345,6 +564,16 @@ export default function SellerBulkUpload({
                   />
                   Only rows with issues
                 </label>
+              )}
+              {rawSheet && (
+                <button
+                  type="button"
+                  onClick={() => setIsMapping(true)}
+                  title="Change which sheet column feeds each field. Edits made below will be reset."
+                  className="font-medium uppercase tracking-wide text-ink-muted transition-colors hover:text-ink"
+                >
+                  Match columns
+                </button>
               )}
               <button
                 type="button"

@@ -26,6 +26,7 @@ import {
   toCategorySlug,
 } from "@/lib/validation"
 import { requireActiveStore } from "@/lib/store"
+import { removeProducts } from "@/lib/product-removal"
 
 /** Returned and refunded orders are money given back, so they are not revenue. */
 const REVENUE_EXCLUDED_STATUSES: OrderStatus[] = ["REFUNDED", "RETURNED"]
@@ -80,7 +81,7 @@ export async function updateUserRole(userId: string, newRole: Role) {
 
   if (newRole === "BUYER" || newRole === "DELIVERY") {
     const productCount = await prisma.product.count({
-      where: { sellerId: userId },
+      where: { sellerId: userId, deletedAt: null },
     })
     if (productCount > 0) {
       throw new Error(
@@ -293,7 +294,10 @@ export async function getAdminAnalytics(): Promise<AdminAnalytics> {
       where: { status: { notIn: REVENUE_EXCLUDED_STATUSES } },
     }),
     prisma.product.count({
-      where: { stock: { lte: settings.lowStockAlertThreshold } },
+      where: {
+        stock: { lte: settings.lowStockAlertThreshold },
+        deletedAt: null,
+      },
     }),
     prisma.supportTicket.count({
       where: { status: { in: ["OPEN", "IN_PROGRESS"] } },
@@ -946,6 +950,7 @@ export type AdminProduct = {
   lowStockThreshold: number
   categories: { id: string; name: string }[]
   animals: string[]
+  isHidden: boolean
   seller: { id: string; name: string | null; email: string | null }
   variants: { id: string; label: string; stock: number; price: number | null }[]
   isLowStock: boolean
@@ -966,6 +971,7 @@ export async function getAdminProducts(): Promise<AdminProduct[]> {
   const settings = await getOrCreateStoreSettings()
 
   const products = await prisma.product.findMany({
+    where: { deletedAt: null },
     orderBy: { updatedAt: "desc" },
     include: {
       categories: { select: { id: true, name: true } },
@@ -982,6 +988,7 @@ export async function getAdminProducts(): Promise<AdminProduct[]> {
     lowStockThreshold: product.lowStockThreshold,
     categories: product.categories,
     animals: product.animals,
+    isHidden: product.isHidden,
     seller: product.seller,
     variants: product.variants.map((v) => ({
       id: v.id,
@@ -1103,6 +1110,24 @@ export async function updateAdminProduct(
 
   revalidatePath("/admin")
   return { success: true }
+}
+
+/** Deletes any seller's products (ordered ones are archived for order history). */
+export async function deleteAdminProducts(productIds: string[]) {
+  await requireAdmin()
+
+  const ids = Array.isArray(productIds)
+    ? Array.from(new Set(productIds.filter((id) => typeof id === "string" && id)))
+    : []
+  if (ids.length === 0) throw new Error("Select at least one product.")
+
+  const { removedIds } = await removeProducts(ids)
+
+  revalidatePath("/admin")
+  revalidatePath("/seller")
+  revalidatePath("/")
+  revalidatePath("/items")
+  return { success: true as const, deletedIds: removedIds }
 }
 
 /** @deprecated Prefer createStoreCategory in store-categories actions (supports image + order). */

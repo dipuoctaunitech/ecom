@@ -139,7 +139,7 @@ export async function getStoreRosterBoard(
       orderBy: [{ isActive: "desc" }, { name: "asc" }],
     }),
     prisma.bookableService.findMany({
-      where: { storeId: store.id, vertical },
+      where: { storeId: store.id, vertical, deletedAt: null },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     }),
     prisma.rosterException.findMany({

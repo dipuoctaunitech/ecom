@@ -69,7 +69,7 @@ export async function getManagerOverview(): Promise<ManagerOverview> {
     staffCount,
     openBookingCount,
   ] = await Promise.all([
-    prisma.bookableService.count({ where: { storeId } }),
+    prisma.bookableService.count({ where: { storeId, deletedAt: null } }),
     prisma.bookableService.count({ where: { storeId, isActive: true } }),
     prisma.category.count({ where: { sellerId: null } }),
     prisma.petCollection.count(),

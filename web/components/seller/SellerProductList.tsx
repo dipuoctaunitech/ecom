@@ -314,22 +314,7 @@ export default function SellerProductList({
         setConfirmDeleteIds(null)
 
         const deleted = result.deletedIds.length
-        const parts: string[] = []
-        if (deleted > 0) {
-          parts.push(`${deleted} product${deleted === 1 ? "" : "s"} deleted.`)
-        }
-        if (result.blocked.length > 0) {
-          parts.push(
-            `${result.blocked.length} already ordered (${result.blocked
-              .slice(0, 3)
-              .map((p) => `“${p.title}”`)
-              .join(", ")}${result.blocked.length > 3 ? "…" : ""}) can't be deleted because buyers' orders reference ${
-              result.blocked.length === 1 ? "it" : "them"
-            }. Hide ${result.blocked.length === 1 ? "it" : "them"} instead.`
-          )
-        }
-        if (result.blocked.length > 0) setError(parts.join(" "))
-        else setNotice(parts.join(" "))
+        setNotice(`${deleted} product${deleted === 1 ? "" : "s"} deleted.`)
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to delete")
       }
@@ -568,8 +553,7 @@ export default function SellerProductList({
             {confirmDeleteIds.length === 1
               ? `“${products.find((p) => p.id === confirmDeleteIds[0])?.title ?? "this product"}”`
               : `${confirmDeleteIds.length} products`}
-            ? This can&apos;t be undone. Products that were already ordered
-            are kept. Hide them instead.
+            ? This can&apos;t be undone. Past orders keep their details.
           </span>
           <div className="flex shrink-0 gap-2">
             <button

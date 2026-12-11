@@ -184,6 +184,7 @@ export async function getManagedServices(
   const rows = await prisma.bookableService.findMany({
     where: {
       storeId: store.id,
+      deletedAt: null,
       ...(vertical ? { vertical } : {}),
     },
     include: serviceInclude,
@@ -212,6 +213,7 @@ export async function createBookableService(
         id: { in: fields.includedServiceIds },
         isCombo: false,
         isActive: true,
+        deletedAt: null,
       },
       select: { id: true },
     })
@@ -265,7 +267,7 @@ export async function updateBookableService(
   const fields = assertServiceFields(data)
 
   const existing = await prisma.bookableService.findFirst({
-    where: { id: serviceId, storeId: store.id },
+    where: { id: serviceId, storeId: store.id, deletedAt: null },
     select: { id: true, vertical: true },
   })
   if (!existing) throw new Error("Service not found.")
@@ -289,6 +291,7 @@ export async function updateBookableService(
         vertical: fields.vertical,
         id: { in: fields.includedServiceIds },
         isCombo: false,
+        deletedAt: null,
       },
       select: { id: true },
     })
@@ -338,7 +341,7 @@ export async function setBookableServiceActive(
   const store = await requireActiveStore()
 
   const existing = await prisma.bookableService.findFirst({
-    where: { id: serviceId, storeId: store.id },
+    where: { id: serviceId, storeId: store.id, deletedAt: null },
     select: { id: true },
   })
   if (!existing) throw new Error("Service not found.")
@@ -359,23 +362,37 @@ export async function deleteBookableService(
   const store = await requireActiveStore()
 
   const existing = await prisma.bookableService.findFirst({
-    where: { id: serviceId, storeId: store.id },
+    where: { id: serviceId, storeId: store.id, deletedAt: null },
     include: { _count: { select: { bookings: true } } },
   })
   if (!existing) throw new Error("Service not found.")
 
   if (existing._count.bookings > 0) {
-    await prisma.bookableService.update({
-      where: { id: serviceId },
-      data: { isActive: false },
-    })
-    revalidateServicePaths()
-    throw new Error(
-      "This service has bookings, so it was deactivated instead of deleted."
-    )
+    // A hard delete would cascade into customers' bookings, so archive it.
+    await prisma.$transaction([
+      prisma.serviceComboItem.deleteMany({ where: { serviceId } }),
+      prisma.bookableService.update({
+        where: { id: serviceId },
+        data: { isActive: false, deletedAt: new Date() },
+      }),
+    ])
+  } else {
+    await prisma.bookableService.delete({ where: { id: serviceId } })
   }
 
-  await prisma.bookableService.delete({ where: { id: serviceId } })
+  const combos = await prisma.bookableService.findMany({
+    where: { storeId: store.id, isCombo: true, isActive: true, deletedAt: null },
+    select: { id: true, _count: { select: { comboItems: true } } },
+  })
+  const brokenComboIds = combos
+    .filter((combo) => combo._count.comboItems < 2)
+    .map((combo) => combo.id)
+  if (brokenComboIds.length > 0) {
+    await prisma.bookableService.updateMany({
+      where: { id: { in: brokenComboIds } },
+      data: { isActive: false },
+    })
+  }
   revalidateServicePaths()
   return { success: true }
 }
@@ -395,7 +412,7 @@ export async function reorderBookableServices(
   }
 
   const existing = await prisma.bookableService.findMany({
-    where: { storeId: store.id, vertical },
+    where: { storeId: store.id, vertical, deletedAt: null },
     select: { id: true },
   })
   const existingIds = new Set(existing.map((row) => row.id))

@@ -6,6 +6,7 @@ import {
   PRODUCT_SHEET_COLUMNS,
   PRODUCT_SHEET_MAX_ROWS,
   PRODUCT_SHEET_NAME,
+  type ProductSheetKey,
   type ProductSheetRow,
 } from "@/lib/product-sheet"
 import { PRODUCT_ANIMALS } from "@/lib/product-meta"
@@ -100,47 +101,100 @@ export function downloadProductExport(
   )
 }
 
-/** Reads the Products sheet (or the first sheet) of an .xlsx/.xls/.csv file. */
-export async function readProductSheet(file: File): Promise<ProductSheetRow[]> {
+export type RawProductSheet = {
+  sheetName: string
+  headers: string[]
+  dataRows: string[][]
+  /** Suggested column → field mapping, same length as `headers`. */
+  mapping: (ProductSheetKey | null)[]
+}
+
+const HEADER_SCAN_ROWS = 15
+
+/**
+ * Reads an .xlsx/.xls/.csv file and finds the most likely header row across
+ * all sheets (the Instructions sheet from our template is skipped).
+ */
+export async function readRawProductSheet(file: File): Promise<RawProductSheet> {
   const workbook = XLSX.read(await file.arrayBuffer(), { type: "array" })
-  const sheetName = workbook.SheetNames.includes(PRODUCT_SHEET_NAME)
-    ? PRODUCT_SHEET_NAME
-    : workbook.SheetNames[0]
-  if (!sheetName) throw new Error("The file has no sheets.")
+  if (workbook.SheetNames.length === 0) throw new Error("The file has no sheets.")
 
-  const grid = XLSX.utils.sheet_to_json<unknown[]>(workbook.Sheets[sheetName], {
-    header: 1,
-    raw: false,
-    defval: "",
-    blankrows: false,
-  })
+  let best: (RawProductSheet & { score: number }) | null = null
 
-  const [headerRow, ...dataRows] = grid
-  if (!headerRow) throw new Error("The sheet is empty.")
+  for (const sheetName of workbook.SheetNames) {
+    if (sheetName === "Instructions") continue
+    const grid = XLSX.utils
+      .sheet_to_json<unknown[]>(workbook.Sheets[sheetName], {
+        header: 1,
+        raw: false,
+        defval: "",
+        blankrows: false,
+      })
+      .map((cells) => cells.map((cell) => String(cell ?? "").trim()))
+      .filter((cells) => cells.some(Boolean))
+    if (grid.length === 0) continue
 
-  const keys = matchProductSheetHeaders(headerRow.map(String))
-  if (!keys.includes("title")) {
-    throw new Error(
-      "Couldn't find a “Title” column. Start from the template so the headers match."
-    )
+    for (let r = 0; r < Math.min(HEADER_SCAN_ROWS, grid.length); r++) {
+      const mapping = matchProductSheetHeaders(grid[r])
+      const matched = mapping.filter(Boolean).length
+      const score =
+        matched +
+        (mapping.includes("title") ? 3 : 0) +
+        (sheetName === PRODUCT_SHEET_NAME ? 1 : 0)
+      if (!best || score > best.score) {
+        best = {
+          sheetName,
+          headers: grid[r],
+          dataRows: grid.slice(r + 1),
+          mapping,
+          score,
+        }
+      }
+    }
   }
 
-  const rows = dataRows
+  if (!best) throw new Error("The file is empty.")
+  const found = best
+
+  const width = Math.max(
+    found.headers.length,
+    ...found.dataRows.map((cells) => cells.length)
+  )
+  const headers = Array.from(
+    { length: width },
+    (_, i) => found.headers[i] || `Column ${XLSX.utils.encode_col(i)}`
+  )
+
+  return {
+    sheetName: found.sheetName,
+    headers,
+    dataRows: found.dataRows,
+    mapping: Array.from({ length: width }, (_, i) => found.mapping[i] ?? null),
+  }
+}
+
+/** Builds product rows from raw sheet data using a column → field mapping. */
+export function rowsFromRawSheet(
+  sheet: RawProductSheet,
+  mapping: (ProductSheetKey | null)[]
+): ProductSheetRow[] {
+  const rows = sheet.dataRows
     .map((cells) => {
       const row = emptyProductSheetRow()
-      keys.forEach((key, index) => {
-        if (key) row[key] = String(cells[index] ?? "").trim()
+      mapping.forEach((key, index) => {
+        if (!key) return
+        const value = String(cells[index] ?? "").trim()
+        row[key] = row[key] ? `${row[key]}, ${value}` : value
       })
       return row
     })
     .filter((row) => !isBlankProductSheetRow(row))
 
-  if (rows.length === 0) throw new Error("No product rows found in the sheet.")
+  if (rows.length === 0) throw new Error("No product rows found under the headers.")
   if (rows.length > PRODUCT_SHEET_MAX_ROWS) {
     throw new Error(
       `This sheet has ${rows.length} rows. Upload up to ${PRODUCT_SHEET_MAX_ROWS} at a time.`
     )
   }
-
   return rows
 }

@@ -27,6 +27,7 @@ import {
   type ProductSheetRow,
 } from "@/lib/product-sheet"
 import { markOrderSellerPaymentReceived } from "@/lib/payments"
+import { removeProducts } from "@/lib/product-removal"
 
 async function requireSeller() {
   const session = await getServerSession(authOptions)
@@ -55,7 +56,7 @@ async function requireSeller() {
 
 async function requireProductOwnership(productId: string, sellerId: string) {
   const product = await prisma.product.findFirst({
-    where: { id: productId, sellerId },
+    where: { id: productId, sellerId, deletedAt: null },
   })
 
   if (!product) {
@@ -239,7 +240,7 @@ export async function getSellerProducts(): Promise<SellerProduct[]> {
   const session = await requireSeller()
 
   const products = await prisma.product.findMany({
-    where: { sellerId: session.user.id },
+    where: { sellerId: session.user.id, deletedAt: null },
     orderBy: { updatedAt: "desc" },
     include: {
       categories: { select: { id: true, name: true } },
@@ -470,7 +471,7 @@ export async function setSellerProductsHidden(
   if (ids.length === 0) throw new Error("Select at least one product.")
 
   const { count } = await prisma.product.updateMany({
-    where: { id: { in: ids }, sellerId: session.user.id },
+    where: { id: { in: ids }, sellerId: session.user.id, deletedAt: null },
     data: { isHidden: Boolean(isHidden) },
   })
 
@@ -478,42 +479,19 @@ export async function setSellerProductsHidden(
   return { success: true as const, count }
 }
 
-/**
- * Permanently deletes listings that have never been ordered. Ordered products
- * are skipped (deleting them would erase lines from buyers' order history);
- * sellers should hide those instead.
- */
+/** Deletes the seller's own listings (ordered ones are archived for order history). */
 export async function deleteSellerProducts(productIds: string[]) {
   const session = await requireSeller()
   const ids = uniqueProductIds(productIds)
   if (ids.length === 0) throw new Error("Select at least one product.")
 
-  const products = await prisma.product.findMany({
-    where: { id: { in: ids }, sellerId: session.user.id },
-    select: { id: true, title: true, _count: { select: { orderItems: true } } },
+  const { removedIds } = await removeProducts(ids, {
+    sellerId: session.user.id,
   })
 
-  const deletable = products.filter((p) => p._count.orderItems === 0)
-  const blocked = products
-    .filter((p) => p._count.orderItems > 0)
-    .map((p) => ({ id: p.id, title: p.title }))
-
-  if (deletable.length > 0) {
-    await prisma.product.deleteMany({
-      where: {
-        id: { in: deletable.map((p) => p.id) },
-        sellerId: session.user.id,
-        orderItems: { none: {} },
-      },
-    })
-    revalidateProductPaths()
-  }
-
-  return {
-    success: true as const,
-    deletedIds: deletable.map((p) => p.id),
-    blocked,
-  }
+  revalidateProductPaths()
+  revalidatePath("/admin")
+  return { success: true as const, deletedIds: removedIds }
 }
 
 export type ProductImportResult = {
@@ -586,7 +564,7 @@ export async function importSellerProducts(
 
       if (value.id) {
         const existing = await prisma.product.findFirst({
-          where: { id: value.id, sellerId },
+          where: { id: value.id, sellerId, deletedAt: null },
           select: { id: true },
         })
         if (!existing) {

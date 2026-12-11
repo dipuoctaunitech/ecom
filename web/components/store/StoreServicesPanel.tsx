@@ -212,31 +212,49 @@ export default function StoreServicesPanel({
   function remove(service: ManagedService) {
     if (
       !window.confirm(
-        `Remove “${service.name}”? Services with bookings are deactivated instead.`
+        `Delete “${service.name}”? Customers can no longer book it and it is removed from any combo. Existing bookings are kept.`
       )
     ) {
       return
     }
+    const hidesCombo = services.some(
+      (row) =>
+        row.isActive &&
+        row.includedServiceIds.includes(service.id) &&
+        row.includedServiceIds.length <= 2
+    )
     setError("")
     setSaved("")
     startTransition(async () => {
       try {
         await deleteBookableService(service.id)
         setServices((current) =>
-          current.filter((row) => row.id !== service.id)
+          current
+            .filter((row) => row.id !== service.id)
+            .map((row) => {
+              const index = row.includedServiceIds.indexOf(service.id)
+              if (index === -1) return row
+              const includedServiceIds = row.includedServiceIds.filter(
+                (id) => id !== service.id
+              )
+              return {
+                ...row,
+                isActive: row.isActive && includedServiceIds.length >= 2,
+                includedServiceIds,
+                includedServiceNames: row.includedServiceNames.filter(
+                  (_, i) => i !== index
+                ),
+              }
+            })
         )
         if (editingId === service.id) resetForm()
-        setSaved("Service removed.")
+        setSaved(
+          hidesCombo
+            ? "Service deleted. Combos left with fewer than two services were hidden."
+            : "Service deleted."
+        )
       } catch (err) {
-        const message = err instanceof Error ? err.message : "Delete failed"
-        setError(message)
-        if (message.includes("deactivated")) {
-          setServices((current) =>
-            current.map((row) =>
-              row.id === service.id ? { ...row, isActive: false } : row
-            )
-          )
-        }
+        setError(err instanceof Error ? err.message : "Delete failed")
       }
     })
   }
@@ -772,10 +790,10 @@ export default function StoreServicesPanel({
                     type="button"
                     disabled={isPending}
                     onClick={() => remove(service)}
-                    className="border border-line p-2 text-ink-muted hover:border-red-300 hover:text-red-700"
-                    aria-label="Delete"
+                    className="inline-flex items-center gap-1.5 border border-line px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-ink-muted hover:border-red-300 hover:text-red-700"
                   >
                     <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    Delete
                   </button>
                 </div>
               </li>

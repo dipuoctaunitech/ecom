@@ -100,20 +100,91 @@ function normalizeHeader(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]/g, "")
 }
 
-const HEADER_LOOKUP = new Map<string, ProductSheetKey>(
-  PRODUCT_SHEET_COLUMNS.flatMap((column) => [
-    [normalizeHeader(column.header), column.key],
-    [normalizeHeader(column.key), column.key],
-  ])
-)
+/**
+ * Other header names sellers commonly use. Order matters for partial matches:
+ * more specific columns (MRP, Product ID) are checked before generic ones (Price).
+ */
+const HEADER_ALIASES: [ProductSheetKey, string[]][] = [
+  ["id", ["productid", "id"]],
+  [
+    "mrp",
+    ["mrp", "compareatprice", "originalprice", "listprice", "maxretailprice", "actualprice", "regularprice"],
+  ],
+  ["loyaltyPoints", ["loyaltypoints", "loyalty", "points", "rewardpoints"]],
+  [
+    "title",
+    ["title", "name", "productname", "producttitle", "product", "item", "itemname", "itemtitle", "productdescriptionname"],
+  ],
+  [
+    "description",
+    ["description", "desc", "details", "productdescription", "itemdescription", "about", "productdetails"],
+  ],
+  ["brand", ["brand", "brandname", "manufacturer", "company", "make"]],
+  ["animals", ["animals", "animal", "pet", "pets", "pettype", "animaltype", "species"]],
+  ["tags", ["tags", "tag", "keywords", "keyword", "searchtags"]],
+  [
+    "categories",
+    ["categories", "category", "categoryname", "productcategory", "subcategory"],
+  ],
+  [
+    "price",
+    ["price", "sellingprice", "saleprice", "offerprice", "sp", "rate", "unitprice", "priceinr", "cost"],
+  ],
+  [
+    "stock",
+    ["quantity", "qty", "stock", "inventory", "units", "available", "stockqty", "availableqty", "quantityinstock"],
+  ],
+  ["locationName", ["locationname", "warehouse", "store", "location"]],
+  ["locationAddress", ["address", "locationaddress", "streetaddress"]],
+  ["locationCity", ["city", "locationcity", "town"]],
+  ["locationCountry", ["country", "locationcountry"]],
+]
 
-/** Maps a header row from a spreadsheet to column keys; unknown headers map to null. */
+const EXACT_LOOKUP = new Map<string, ProductSheetKey>()
+for (const column of PRODUCT_SHEET_COLUMNS) {
+  EXACT_LOOKUP.set(normalizeHeader(column.header), column.key)
+  EXACT_LOOKUP.set(normalizeHeader(column.key), column.key)
+}
+for (const [key, aliases] of HEADER_ALIASES) {
+  for (const alias of aliases) {
+    if (!EXACT_LOOKUP.has(alias)) EXACT_LOOKUP.set(alias, key)
+  }
+}
+
+/**
+ * Maps a header row from a spreadsheet to column keys; unknown headers map to
+ * null. Each key is used at most once (the left-most matching column wins).
+ */
 export function matchProductSheetHeaders(
   headers: string[]
 ): (ProductSheetKey | null)[] {
-  return headers.map(
-    (header) => HEADER_LOOKUP.get(normalizeHeader(String(header ?? ""))) ?? null
-  )
+  const normalized = headers.map((header) => normalizeHeader(String(header ?? "")))
+  const result: (ProductSheetKey | null)[] = normalized.map(() => null)
+  const used = new Set<ProductSheetKey>()
+
+  normalized.forEach((header, index) => {
+    const key = header ? EXACT_LOOKUP.get(header) : undefined
+    if (key && !used.has(key)) {
+      result[index] = key
+      used.add(key)
+    }
+  })
+
+  for (const [key, aliases] of HEADER_ALIASES) {
+    if (used.has(key)) continue
+    const index = normalized.findIndex(
+      (header, i) =>
+        result[i] === null &&
+        header.length > 0 &&
+        aliases.some((alias) => alias.length >= 3 && header.includes(alias))
+    )
+    if (index !== -1) {
+      result[index] = key
+      used.add(key)
+    }
+  }
+
+  return result
 }
 
 export function splitList(value: string): string[] {

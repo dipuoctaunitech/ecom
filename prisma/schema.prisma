@@ -229,6 +229,8 @@ model Product {
   locationCountry     String?
   /// Hidden listings stay in the seller dashboard but are not shown or sold on the storefront.
   isHidden            Boolean           @default(false)
+  /// Set when an ordered product is deleted: hidden everywhere, kept for order history.
+  deletedAt           DateTime?
   createdAt           DateTime          @default(now())
   updatedAt           DateTime          @updatedAt
   sellerId            String
@@ -575,6 +577,8 @@ model BookableService {
   isCombo        Boolean           @default(false)
   isActive       Boolean           @default(true)
   sortOrder      Int               @default(0)
+  /// Set when a service with bookings is deleted: hidden everywhere, kept for booking history.
+  deletedAt      DateTime?
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
   staffLinks     StaffService[]
