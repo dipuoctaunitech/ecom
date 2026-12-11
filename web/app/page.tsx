@@ -15,6 +15,7 @@ export const dynamic = "force-dynamic";
 export default async function HomePage() {
   const [dbProducts, offerGroups] = await Promise.all([
     prisma.product.findMany({
+      where: { isHidden: false },
       include: {
         seller: { select: { id: true, name: true, email: true } },
         categories: { select: { name: true, slug: true } },

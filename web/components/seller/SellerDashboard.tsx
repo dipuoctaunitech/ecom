@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   CalendarDays,
   Clock3,
+  FileSpreadsheet,
   LayoutGrid,
   Megaphone,
   Package,
@@ -41,6 +42,7 @@ import type {
 import type { StoreOfferGroup } from "@/app/actions/store-offer-groups"
 import SellerProductList from "@/components/seller/SellerProductList"
 import SellerAddProduct from "@/components/seller/SellerAddProduct"
+import SellerBulkUpload from "@/components/seller/SellerBulkUpload"
 import SellerCategories from "@/components/seller/SellerCategories"
 import SellerDeliveryPanel from "@/components/seller/SellerDeliveryPanel"
 import SellerDiscounts from "@/components/seller/SellerDiscounts"
@@ -60,6 +62,7 @@ import type { TimeFrameBoard } from "@/app/actions/store-timeframes"
 type SellerTab =
   | "products"
   | "add"
+  | "bulk"
   | "categories"
   | "collections"
   | "new-arrivals"
@@ -75,6 +78,7 @@ type SellerTab =
 const VALID_TABS: SellerTab[] = [
   "products",
   "add",
+  "bulk",
   "categories",
   "collections",
   "new-arrivals",
@@ -107,6 +111,11 @@ const BASE_NAV_ITEMS: {
     id: "add",
     label: "Add Product",
     icon: <Plus className="h-4 w-4" strokeWidth={1.75} />,
+  },
+  {
+    id: "bulk",
+    label: "Bulk Upload",
+    icon: <FileSpreadsheet className="h-4 w-4" strokeWidth={1.75} />,
   },
   {
     id: "categories",
@@ -303,6 +312,7 @@ export default function SellerDashboard({
             <SellerProductList
               key={products.map((p) => `${p.id}:${p.updatedAt}`).join("|")}
               initialProducts={products}
+              categories={categories}
             />
           )}
 
@@ -315,6 +325,14 @@ export default function SellerDashboard({
 
           {activeTab === "add" && (
             <SellerAddProduct categories={categories} />
+          )}
+
+          {activeTab === "bulk" && (
+            <SellerBulkUpload
+              categories={categories}
+              products={products}
+              onViewProducts={() => setActiveTab("products")}
+            />
           )}
 
           {activeTab === "categories" && (

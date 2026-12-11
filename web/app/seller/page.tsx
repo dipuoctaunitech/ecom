@@ -33,6 +33,7 @@ export const dynamic = "force-dynamic"
 type SellerTab =
   | "products"
   | "add"
+  | "bulk"
   | "categories"
   | "collections"
   | "new-arrivals"
@@ -48,6 +49,7 @@ type SellerTab =
 const VALID_TABS: SellerTab[] = [
   "products",
   "add",
+  "bulk",
   "categories",
   "collections",
   "new-arrivals",

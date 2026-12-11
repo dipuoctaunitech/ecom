@@ -177,7 +177,7 @@ export async function placeOrder(
 
   const productIds = [...new Set(items.map((item) => item.productId))]
   const products = await prisma.product.findMany({
-    where: { id: { in: productIds } },
+    where: { id: { in: productIds }, isHidden: false },
   })
 
   if (products.length !== productIds.length) {

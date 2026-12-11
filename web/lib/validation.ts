@@ -1,4 +1,4 @@
-import { DiscountType } from "@prisma/client"
+import type { DiscountType } from "@prisma/client"
 import {
   isProductAnimal,
   normalizeTag,

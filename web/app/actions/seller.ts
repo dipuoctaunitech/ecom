@@ -16,10 +16,16 @@ import { setOrderStatus } from "@/lib/orders"
 import {
   isStoreFloorStaffOnly,
   isValidCategoryImageUrl,
+  isValidProductImageUrl,
   isValidSellerQrUrl,
 } from "@/lib/auth-guards"
 import { resolveProductImageUrl } from "@/lib/images"
-import { assertValidLoyaltyPoints } from "@/lib/product-meta"
+import { assertValidLoyaltyPoints, PRODUCT_MEDIA_MAX } from "@/lib/product-meta"
+import {
+  PRODUCT_SHEET_MAX_ROWS,
+  validateProductSheetRow,
+  type ProductSheetRow,
+} from "@/lib/product-sheet"
 import { markOrderSellerPaymentReceived } from "@/lib/payments"
 
 async function requireSeller() {
@@ -221,6 +227,7 @@ export type SellerProduct = {
   locationAddress: string | null
   locationCity: string | null
   locationCountry: string | null
+  isHidden: boolean
   categories: { id: string; name: string }[]
   unitsSold: number
   revenue: number
@@ -272,6 +279,7 @@ export async function getSellerProducts(): Promise<SellerProduct[]> {
       locationAddress: product.locationAddress,
       locationCity: product.locationCity,
       locationCountry: product.locationCountry,
+      isHidden: product.isHidden,
       categories: product.categories,
       unitsSold,
       revenue: Math.round(revenue * 100) / 100,
@@ -284,6 +292,8 @@ export async function getSellerProducts(): Promise<SellerProduct[]> {
 export async function updateSellerProduct(
   productId: string,
   data: {
+    title?: string
+    images?: string[]
     price?: number
     compareAtPrice?: number | null
     loyaltyPoints?: number
@@ -351,8 +361,20 @@ export async function updateSellerProduct(
       ? assertValidLoyaltyPoints(data.loyaltyPoints)
       : undefined
 
+  if (data.images !== undefined) {
+    if (data.images.length > PRODUCT_MEDIA_MAX) {
+      throw new Error(
+        `You can upload up to ${PRODUCT_MEDIA_MAX} photos or videos.`
+      )
+    }
+    if (!data.images.every(isValidProductImageUrl)) {
+      throw new Error("All product media must be uploaded through the app.")
+    }
+  }
+
   let listingMeta:
     | {
+        title?: string
         description?: string
         brand: string
         animals: string[]
@@ -361,19 +383,21 @@ export async function updateSellerProduct(
     | undefined
 
   if (
+    data.title !== undefined ||
     data.brand !== undefined ||
     data.animals !== undefined ||
     data.tags !== undefined ||
     data.description !== undefined
   ) {
     const validated = assertValidProductFields({
-      title: existing.title,
+      title: data.title ?? existing.title,
       description: data.description ?? existing.description,
       brand: data.brand ?? existing.brand,
       animals: data.animals ?? existing.animals,
       tags: data.tags ?? existing.tags,
     })
     listingMeta = {
+      ...(data.title !== undefined && { title: validated.title }),
       ...(data.description !== undefined && {
         description: validated.description,
       }),
@@ -398,6 +422,7 @@ export async function updateSellerProduct(
         compareAtPrice: data.compareAtPrice,
       }),
       ...(data.stock !== undefined && { stock: data.stock }),
+      ...(data.images !== undefined && { images: data.images }),
       ...(loyaltyPoints !== undefined && { loyaltyPoints }),
       ...(listingMeta && listingMeta),
       ...(categoryIds !== undefined && {
@@ -420,6 +445,191 @@ export async function updateSellerProduct(
   revalidatePath("/")
   revalidatePath("/items")
   return { success: true }
+}
+
+function uniqueProductIds(productIds: string[]): string[] {
+  if (!Array.isArray(productIds)) return []
+  return Array.from(
+    new Set(productIds.filter((id) => typeof id === "string" && id.trim()))
+  ).slice(0, PRODUCT_SHEET_MAX_ROWS)
+}
+
+function revalidateProductPaths() {
+  revalidatePath("/seller")
+  revalidatePath("/")
+  revalidatePath("/items")
+}
+
+/** Hides listings from the storefront (or shows them again) without deleting them. */
+export async function setSellerProductsHidden(
+  productIds: string[],
+  isHidden: boolean
+) {
+  const session = await requireSeller()
+  const ids = uniqueProductIds(productIds)
+  if (ids.length === 0) throw new Error("Select at least one product.")
+
+  const { count } = await prisma.product.updateMany({
+    where: { id: { in: ids }, sellerId: session.user.id },
+    data: { isHidden: Boolean(isHidden) },
+  })
+
+  revalidateProductPaths()
+  return { success: true as const, count }
+}
+
+/**
+ * Permanently deletes listings that have never been ordered. Ordered products
+ * are skipped (deleting them would erase lines from buyers' order history);
+ * sellers should hide those instead.
+ */
+export async function deleteSellerProducts(productIds: string[]) {
+  const session = await requireSeller()
+  const ids = uniqueProductIds(productIds)
+  if (ids.length === 0) throw new Error("Select at least one product.")
+
+  const products = await prisma.product.findMany({
+    where: { id: { in: ids }, sellerId: session.user.id },
+    select: { id: true, title: true, _count: { select: { orderItems: true } } },
+  })
+
+  const deletable = products.filter((p) => p._count.orderItems === 0)
+  const blocked = products
+    .filter((p) => p._count.orderItems > 0)
+    .map((p) => ({ id: p.id, title: p.title }))
+
+  if (deletable.length > 0) {
+    await prisma.product.deleteMany({
+      where: {
+        id: { in: deletable.map((p) => p.id) },
+        sellerId: session.user.id,
+        orderItems: { none: {} },
+      },
+    })
+    revalidateProductPaths()
+  }
+
+  return {
+    success: true as const,
+    deletedIds: deletable.map((p) => p.id),
+    blocked,
+  }
+}
+
+export type ProductImportResult = {
+  index: number
+  status: "created" | "updated" | "error"
+  productId?: string
+  message?: string
+}
+
+/**
+ * Creates or updates products from spreadsheet rows. Rows with a Product ID
+ * update that listing; rows without one create a new listing (no media yet).
+ * Each row succeeds or fails on its own so one bad row doesn't block the rest.
+ */
+export async function importSellerProducts(
+  rows: ProductSheetRow[]
+): Promise<ProductImportResult[]> {
+  const session = await requireSeller()
+  const sellerId = session.user.id
+
+  if (!Array.isArray(rows) || rows.length === 0) {
+    throw new Error("Nothing to import.")
+  }
+  if (rows.length > PRODUCT_SHEET_MAX_ROWS) {
+    throw new Error(`Upload up to ${PRODUCT_SHEET_MAX_ROWS} rows at a time.`)
+  }
+
+  const categories = await prisma.category.findMany({
+    where: { OR: [{ sellerId: null }, { sellerId }] },
+    select: { id: true, name: true, sellerId: true },
+  })
+  const categoryIdByName = new Map<string, string>()
+  for (const category of [...categories].sort(
+    (a, b) => Number(Boolean(a.sellerId)) - Number(Boolean(b.sellerId))
+  )) {
+    categoryIdByName.set(category.name.toLowerCase(), category.id)
+  }
+  const categoryNames = categories.map((category) => category.name)
+
+  const results: ProductImportResult[] = []
+
+  for (const [index, row] of rows.entries()) {
+    try {
+      const { errors, value } = validateProductSheetRow(row, categoryNames)
+      if (!value) {
+        throw new Error(Object.values(errors).join(" "))
+      }
+
+      const { title, description, brand, animals, tags } =
+        assertValidProductFields(value)
+      const categoryIds = value.categoryNames.map(
+        (name) => categoryIdByName.get(name.toLowerCase()) as string
+      )
+
+      const data = {
+        title,
+        description,
+        brand,
+        animals,
+        tags,
+        price: value.price,
+        compareAtPrice: value.compareAtPrice,
+        stock: value.stock,
+        loyaltyPoints: value.loyaltyPoints,
+        locationName: value.locationName,
+        locationAddress: value.locationAddress,
+        locationCity: value.locationCity,
+        locationCountry: value.locationCountry,
+      }
+
+      if (value.id) {
+        const existing = await prisma.product.findFirst({
+          where: { id: value.id, sellerId },
+          select: { id: true },
+        })
+        if (!existing) {
+          throw new Error(
+            "Product ID not found in your shop. Clear it to add as a new product."
+          )
+        }
+        await prisma.product.update({
+          where: { id: value.id },
+          data: {
+            ...data,
+            categories: { set: categoryIds.map((id) => ({ id })) },
+          },
+        })
+        results.push({ index, status: "updated", productId: value.id })
+      } else {
+        const created = await prisma.product.create({
+          data: {
+            ...data,
+            images: [],
+            sellerId,
+            categories: { connect: categoryIds.map((id) => ({ id })) },
+          },
+          select: { id: true },
+        })
+        results.push({ index, status: "created", productId: created.id })
+      }
+    } catch (err) {
+      results.push({
+        index,
+        status: "error",
+        message: err instanceof Error ? err.message : "Could not save this row.",
+      })
+    }
+  }
+
+  if (results.some((result) => result.status !== "error")) {
+    revalidatePath("/seller")
+    revalidatePath("/")
+    revalidatePath("/items")
+  }
+
+  return results
 }
 
 export type SellerDeliverySettings = {

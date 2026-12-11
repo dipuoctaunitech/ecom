@@ -99,6 +99,7 @@ export async function getNewArrivalProductOptions(): Promise<
 
   const [products, listed] = await Promise.all([
     prisma.product.findMany({
+      where: { isHidden: false },
       orderBy: { createdAt: "desc" },
       take: 80,
       select: {
@@ -128,11 +129,11 @@ export async function addNewArrivalProduct(productId: string) {
   await requireCatalogManager()
 
   const product = await prisma.product.findUnique({
-    where: { id: productId },
+    where: { id: productId, isHidden: false },
     select: { id: true, title: true, images: true, price: true, createdAt: true },
   })
   if (!product) {
-    throw new Error("Product not found.")
+    throw new Error("Product not found or hidden by the seller.")
   }
 
   const existing = await prisma.newArrivalEntry.findUnique({
@@ -256,6 +257,7 @@ export async function syncNewArrivalsFromLatest() {
   await requireCatalogManager()
 
   const latest = await prisma.product.findMany({
+    where: { isHidden: false },
     orderBy: { createdAt: "desc" },
     take: NEW_ARRIVALS_LIMIT,
     select: {

@@ -20,6 +20,7 @@ export async function getNewArrivalProducts(): Promise<{
   isCurated: boolean
 }> {
   const curated = await prisma.newArrivalEntry.findMany({
+    where: { product: { isHidden: false } },
     orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
     take: NEW_ARRIVALS_LIMIT,
     include: { product: { include: productInclude } },
@@ -33,6 +34,7 @@ export async function getNewArrivalProducts(): Promise<{
   }
 
   const latest = await prisma.product.findMany({
+    where: { isHidden: false },
     orderBy: { createdAt: "desc" },
     take: NEW_ARRIVALS_LIMIT,
     include: productInclude,

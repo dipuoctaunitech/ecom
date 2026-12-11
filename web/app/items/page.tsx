@@ -31,6 +31,7 @@ export default async function ItemsPage({ searchParams }: ItemsPageProps) {
   const [dbProducts, categories, petCollections, newArrivals, offerGroups] =
     await Promise.all([
       prisma.product.findMany({
+        where: { isHidden: false },
         include: {
           seller: { select: { id: true, name: true, email: true } },
           categories: { select: { name: true, slug: true } },

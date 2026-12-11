@@ -5,10 +5,22 @@ import Link from "next/link"
 import {
   AlertTriangle,
   ExternalLink,
+  Eye,
+  EyeOff,
+  ImagePlus,
   MapPin,
+  Pencil,
+  Trash2,
   X,
 } from "lucide-react"
-import { updateSellerProduct, type SellerProduct } from "@/app/actions/seller"
+import {
+  deleteSellerProducts,
+  setSellerProductsHidden,
+  updateSellerProduct,
+  type SellerCategory,
+  type SellerProduct,
+} from "@/app/actions/seller"
+import SellerProductEditor from "@/components/seller/SellerProductEditor"
 import { resolveProductImageUrl } from "@/lib/images"
 import { formatINR } from "@/lib/money"
 import { loyaltyPointsPercentOfPrice } from "@/lib/product-meta"
@@ -141,11 +153,20 @@ function isVideoUrl(url: string): boolean {
 
 export default function SellerProductList({
   initialProducts,
+  categories,
 }: {
   initialProducts: SellerProduct[]
+  categories: SellerCategory[]
 }) {
   const [products, setProducts] = useState(initialProducts)
   const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [visibility, setVisibility] = useState<"all" | "live" | "hidden">("all")
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [confirmDeleteIds, setConfirmDeleteIds] = useState<string[] | null>(
+    null
+  )
+  const [notice, setNotice] = useState("")
   const [locationDrafts, setLocationDrafts] = useState<
     Record<string, LocationDraft>
   >({})
@@ -219,11 +240,113 @@ export default function SellerProductList({
     })
   }
 
+  const visibleProducts = products.filter((product) =>
+    visibility === "all"
+      ? true
+      : visibility === "hidden"
+        ? product.isHidden
+        : !product.isHidden
+  )
+  const hiddenCount = products.filter((product) => product.isHidden).length
+  const allVisibleSelected =
+    visibleProducts.length > 0 &&
+    visibleProducts.every((product) => selectedIds.includes(product.id))
+
+  const toggleSelected = (productId: string) => {
+    setSelectedIds((current) =>
+      current.includes(productId)
+        ? current.filter((id) => id !== productId)
+        : [...current, productId]
+    )
+  }
+
+  const toggleSelectAll = () => {
+    const visibleIds = visibleProducts.map((product) => product.id)
+    setSelectedIds((current) =>
+      allVisibleSelected
+        ? current.filter((id) => !visibleIds.includes(id))
+        : Array.from(new Set([...current, ...visibleIds]))
+    )
+  }
+
+  const setHidden = (productIds: string[], isHidden: boolean) => {
+    setError("")
+    setNotice("")
+    startTransition(async () => {
+      try {
+        await setSellerProductsHidden(productIds, isHidden)
+        setProducts((current) =>
+          current.map((p) =>
+            productIds.includes(p.id) ? { ...p, isHidden } : p
+          )
+        )
+        setSelectedIds([])
+        setNotice(
+          `${productIds.length} product${productIds.length === 1 ? "" : "s"} ${
+            isHidden ? "hidden from" : "visible on"
+          } the store.`
+        )
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : "Failed to update visibility"
+        )
+      }
+    })
+  }
+
+  const confirmDelete = () => {
+    const ids = confirmDeleteIds
+    if (!ids) return
+    setError("")
+    setNotice("")
+    startTransition(async () => {
+      try {
+        const result = await deleteSellerProducts(ids)
+        setProducts((current) =>
+          current.filter((p) => !result.deletedIds.includes(p.id))
+        )
+        setSelectedIds((current) =>
+          current.filter((id) => !result.deletedIds.includes(id))
+        )
+        if (editingId && result.deletedIds.includes(editingId)) {
+          setEditingId(null)
+        }
+        setConfirmDeleteIds(null)
+
+        const deleted = result.deletedIds.length
+        const parts: string[] = []
+        if (deleted > 0) {
+          parts.push(`${deleted} product${deleted === 1 ? "" : "s"} deleted.`)
+        }
+        if (result.blocked.length > 0) {
+          parts.push(
+            `${result.blocked.length} already ordered (${result.blocked
+              .slice(0, 3)
+              .map((p) => `“${p.title}”`)
+              .join(", ")}${result.blocked.length > 3 ? "…" : ""}) can't be deleted because buyers' orders reference ${
+              result.blocked.length === 1 ? "it" : "them"
+            }. Hide ${result.blocked.length === 1 ? "it" : "them"} instead.`
+          )
+        }
+        if (result.blocked.length > 0) setError(parts.join(" "))
+        else setNotice(parts.join(" "))
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Failed to delete")
+      }
+    })
+  }
+
+  const toggleEditor = (productId: string) => {
+    setExpandedId(null)
+    setEditingId((current) => (current === productId ? null : productId))
+  }
+
   const toggleLocation = (product: SellerProduct) => {
     if (expandedId === product.id) {
       setExpandedId(null)
       return
     }
+    setEditingId(null)
     setExpandedId(product.id)
     setLocationDrafts((current) => ({
       ...current,
@@ -432,10 +555,117 @@ export default function SellerProductList({
         </p>
       )}
 
+      {notice && !error && (
+        <p className="mb-4 border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+          {notice}
+        </p>
+      )}
+
+      {confirmDeleteIds && (
+        <div className="mb-4 flex flex-col gap-3 border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 sm:flex-row sm:items-center sm:justify-between">
+          <span>
+            Permanently delete{" "}
+            {confirmDeleteIds.length === 1
+              ? `“${products.find((p) => p.id === confirmDeleteIds[0])?.title ?? "this product"}”`
+              : `${confirmDeleteIds.length} products`}
+            ? This can&apos;t be undone. Products that were already ordered
+            are kept. Hide them instead.
+          </span>
+          <div className="flex shrink-0 gap-2">
+            <button
+              type="button"
+              onClick={confirmDelete}
+              disabled={isPending}
+              className="border border-red-700 bg-red-700 px-4 py-2 text-xs font-medium uppercase tracking-wide text-white transition-colors hover:bg-red-800 disabled:opacity-50"
+            >
+              {isPending ? "Deleting…" : "Delete"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmDeleteIds(null)}
+              className="border border-line bg-surface px-4 py-2 text-xs font-medium uppercase tracking-wide text-ink transition-colors hover:bg-surface-elevated"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="mb-3 flex min-h-[36px] flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex ring-1 ring-line">
+          {(
+            [
+              ["all", `All (${products.length})`],
+              ["live", `Live (${products.length - hiddenCount})`],
+              ["hidden", `Hidden (${hiddenCount})`],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => {
+                setVisibility(value)
+                setSelectedIds([])
+              }}
+              className={`px-3 py-1.5 text-xs font-medium transition-colors ${
+                visibility === value
+                  ? "bg-ink text-white"
+                  : "bg-surface-elevated text-ink-muted hover:text-ink"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {selectedIds.length > 0 && (
+          <div className="flex items-center gap-4 text-xs">
+            <span className="text-ink-muted">{selectedIds.length} selected</span>
+            <button
+              type="button"
+              onClick={() => setHidden(selectedIds, true)}
+              disabled={isPending}
+              className="inline-flex items-center gap-1.5 font-medium uppercase tracking-wide text-ink-muted transition-colors hover:text-ink disabled:opacity-50"
+            >
+              <EyeOff className="h-3.5 w-3.5" strokeWidth={1.75} />
+              Hide
+            </button>
+            <button
+              type="button"
+              onClick={() => setHidden(selectedIds, false)}
+              disabled={isPending}
+              className="inline-flex items-center gap-1.5 font-medium uppercase tracking-wide text-ink-muted transition-colors hover:text-ink disabled:opacity-50"
+            >
+              <Eye className="h-3.5 w-3.5" strokeWidth={1.75} />
+              Show
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmDeleteIds(selectedIds)}
+              disabled={isPending}
+              className="inline-flex items-center gap-1.5 font-medium uppercase tracking-wide text-red-700 transition-colors hover:text-red-900 disabled:opacity-50"
+            >
+              <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+              Delete
+            </button>
+          </div>
+        )}
+      </div>
+
       <div className="overflow-x-auto border border-line bg-surface-elevated">
         <table className="min-w-full divide-y divide-line">
           <thead className="bg-surface">
             <tr>
+              <th className="w-10 py-3 pl-5">
+                <input
+                  type="checkbox"
+                  checked={allVisibleSelected}
+                  onChange={toggleSelectAll}
+                  disabled={visibleProducts.length === 0}
+                  aria-label="Select all products"
+                  className="accent-neutral-900"
+                />
+              </th>
               <th className="px-5 py-3 text-left text-xs font-medium uppercase tracking-[0.12em] text-ink-muted">
                 Product
               </th>
@@ -464,22 +694,26 @@ export default function SellerProductList({
                 Location
               </th>
               <th className="px-5 py-3 text-left text-xs font-medium uppercase tracking-[0.12em] text-ink-muted">
-                View
+                Actions
               </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
-            {products.length === 0 ? (
+            {visibleProducts.length === 0 ? (
               <tr>
                 <td
-                  colSpan={10}
+                  colSpan={11}
                   className="px-5 py-16 text-center text-sm text-ink-muted"
                 >
-                  No products listed yet. Add your first product to get started.
+                  {products.length === 0
+                    ? "No products listed yet. Add your first product to get started."
+                    : visibility === "hidden"
+                      ? "No hidden products."
+                      : "No live products."}
                 </td>
               </tr>
             ) : (
-              products.map((product) => {
+              visibleProducts.map((product) => {
                 const discountPct = computeDiscountPercent(product)
                 const discountDraft = getDiscountDraft(product)
                 const status = stockStatus(product.stock)
@@ -492,8 +726,23 @@ export default function SellerProductList({
 
                 return (
                   <Fragment key={product.id}>
-                    <tr className="transition-colors hover:bg-surface/60">
-                      <td className="px-5 py-4">
+                    <tr
+                      className={`transition-colors hover:bg-surface/60 ${
+                        product.isHidden ? "bg-surface/40" : ""
+                      }`}
+                    >
+                      <td className="py-4 pl-5">
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.includes(product.id)}
+                          onChange={() => toggleSelected(product.id)}
+                          aria-label={`Select ${product.title}`}
+                          className="accent-neutral-900"
+                        />
+                      </td>
+                      <td
+                        className={`px-5 py-4 ${product.isHidden ? "opacity-60" : ""}`}
+                      >
                         <div className="flex items-center gap-3">
                           {previewUrl ? (
                             previewIsVideo ? (
@@ -518,9 +767,13 @@ export default function SellerProductList({
                             </div>
                           )}
                           <div>
-                            <div className="text-sm font-medium text-ink">
+                            <button
+                              type="button"
+                              onClick={() => toggleEditor(product.id)}
+                              className="text-left text-sm font-medium text-ink hover:underline hover:underline-offset-4"
+                            >
                               {product.title}
-                            </div>
+                            </button>
                             <div className="mt-0.5 text-xs text-ink-muted">
                               {[
                                 product.brand || null,
@@ -556,6 +809,19 @@ export default function SellerProductList({
                                 )}
                               </div>
                             )}
+                            {product.images.length === 0 && (
+                              <button
+                                type="button"
+                                onClick={() => toggleEditor(product.id)}
+                                className="mt-1 inline-flex items-center gap-1 text-xs text-amber-700 hover:text-amber-900"
+                              >
+                                <ImagePlus
+                                  className="h-3 w-3"
+                                  strokeWidth={1.75}
+                                />
+                                Add photos
+                              </button>
+                            )}
                             {product.stock > 0 && product.stock <= 5 && (
                               <div className="mt-1 flex items-center gap-1 text-xs text-amber-700">
                                 <AlertTriangle
@@ -569,11 +835,19 @@ export default function SellerProductList({
                         </div>
                       </td>
                       <td className="px-5 py-4">
-                        <span
-                          className={`inline-flex px-2.5 py-1 text-xs font-medium ring-1 ${status.className}`}
-                        >
-                          {status.label}
-                        </span>
+                        <div className="flex flex-col items-start gap-1.5">
+                          <span
+                            className={`inline-flex px-2.5 py-1 text-xs font-medium ring-1 ${status.className}`}
+                          >
+                            {status.label}
+                          </span>
+                          {product.isHidden && (
+                            <span className="inline-flex items-center gap-1 bg-surface px-2.5 py-1 text-xs font-medium text-ink-muted ring-1 ring-line">
+                              <EyeOff className="h-3 w-3" strokeWidth={1.75} />
+                              Hidden
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="px-5 py-4">
                         <input
@@ -748,24 +1022,87 @@ export default function SellerProductList({
                         </button>
                       </td>
                       <td className="px-5 py-4">
-                        <Link
-                          href={`/product/${product.id}`}
-                          target="_blank"
-                          className="inline-flex items-center gap-1.5 text-sm text-ink-muted transition-colors hover:text-ink"
-                        >
-                          <ExternalLink
-                            className="h-3.5 w-3.5"
-                            strokeWidth={1.75}
-                          />
-                          Store
-                        </Link>
+                        <div className="flex flex-col items-start gap-2">
+                          <button
+                            type="button"
+                            onClick={() => toggleEditor(product.id)}
+                            className={`inline-flex items-center gap-1.5 text-sm transition-colors hover:text-ink ${
+                              editingId === product.id
+                                ? "text-ink"
+                                : "text-ink-muted"
+                            }`}
+                          >
+                            <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setHidden([product.id], !product.isHidden)
+                            }
+                            disabled={isPending}
+                            className="inline-flex items-center gap-1.5 text-sm text-ink-muted transition-colors hover:text-ink disabled:opacity-50"
+                          >
+                            {product.isHidden ? (
+                              <Eye className="h-3.5 w-3.5" strokeWidth={1.75} />
+                            ) : (
+                              <EyeOff
+                                className="h-3.5 w-3.5"
+                                strokeWidth={1.75}
+                              />
+                            )}
+                            {product.isHidden ? "Show" : "Hide"}
+                          </button>
+                          {!product.isHidden && (
+                            <Link
+                              href={`/product/${product.id}`}
+                              target="_blank"
+                              className="inline-flex items-center gap-1.5 text-sm text-ink-muted transition-colors hover:text-ink"
+                            >
+                              <ExternalLink
+                                className="h-3.5 w-3.5"
+                                strokeWidth={1.75}
+                              />
+                              Store
+                            </Link>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteIds([product.id])}
+                            disabled={isPending}
+                            className="inline-flex items-center gap-1.5 text-sm text-ink-muted transition-colors hover:text-red-700 disabled:opacity-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                            Delete
+                          </button>
+                        </div>
                       </td>
                     </tr>
+
+                    {editingId === product.id && (
+                      <tr>
+                        <td colSpan={11} className="bg-surface px-5 py-5">
+                          <SellerProductEditor
+                            product={product}
+                            categories={categories}
+                            onCancel={() => setEditingId(null)}
+                            onSaved={(edits) => {
+                              setProducts((current) =>
+                                current.map((p) =>
+                                  p.id === product.id ? { ...p, ...edits } : p
+                                )
+                              )
+                              setEditingId(null)
+                            }}
+                          />
+                        </td>
+                      </tr>
+                    )}
 
                     {/* Location panel */}
                     {isLocationExpanded && locationDrafts[product.id] && (
                       <tr>
-                        <td colSpan={10} className="bg-surface px-5 py-4">
+                        <td colSpan={11} className="bg-surface px-5 py-4">
                           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <div>
                               <label className="block text-xs font-medium uppercase tracking-[0.12em] text-ink-muted">

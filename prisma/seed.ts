@@ -664,14 +664,30 @@ async function main() {
       locationAddress: "88 Companion Lane",
       locationCity: "Portland",
       locationCountry: "United States",
+    }
+
+    const categoryLink = {
       categories: {
-        set: categoryIds.map((id) => ({ id })),
+        connect: categoryIds.map((id) => ({ id })),
       },
     }
 
     const product = existing
-      ? await prisma.product.update({ where: { id: existing.id }, data })
-      : await prisma.product.create({ data })
+      ? await prisma.product.update({
+          where: { id: existing.id },
+          data: {
+            ...data,
+            categories: {
+              set: categoryIds.map((id) => ({ id })),
+            },
+          },
+        })
+      : await prisma.product.create({
+          data: {
+            ...data,
+            ...categoryLink,
+          },
+        })
 
     if (!firstSeededProductId) {
       firstSeededProductId = product.id

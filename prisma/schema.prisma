@@ -227,6 +227,8 @@ model Product {
   locationAddress     String?
   locationCity        String?
   locationCountry     String?
+  /// Hidden listings stay in the seller dashboard but are not shown or sold on the storefront.
+  isHidden            Boolean           @default(false)
   createdAt           DateTime          @default(now())
   updatedAt           DateTime          @updatedAt
   sellerId            String

@@ -15,7 +15,7 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
   const { id } = await params;
 
   const dbProduct = await prisma.product.findUnique({
-    where: { id },
+    where: { id, isHidden: false },
     include: {
       seller: {
         select: { id: true, name: true, email: true },
