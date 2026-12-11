@@ -227,7 +227,7 @@ export default function UserNav({ overlay = false }: { overlay?: boolean }) {
 
             <Link
               href="/account"
-              className="block rounded-lg px-3 py-2 text-sm text-ink-muted transition-colors hover:bg-surface"
+              className="block rounded-lg px-3 py-2 text-sm text-ink-muted transition-colors hover:bg-hover"
               onClick={() => setOpen(false)}
             >
               My Account
@@ -235,7 +235,7 @@ export default function UserNav({ overlay = false }: { overlay?: boolean }) {
 
             <Link
               href="/account?tab=orders"
-              className="block rounded-lg px-3 py-2 text-sm text-ink-muted transition-colors hover:bg-surface"
+              className="block rounded-lg px-3 py-2 text-sm text-ink-muted transition-colors hover:bg-hover"
               onClick={() => setOpen(false)}
             >
               My Orders
@@ -245,7 +245,7 @@ export default function UserNav({ overlay = false }: { overlay?: boolean }) {
               session.user?.role === "SELLER") && (
               <Link
                 href="/store"
-                className="block rounded-lg px-3 py-2 text-sm text-ink-muted transition-colors hover:bg-surface"
+                className="block rounded-lg px-3 py-2 text-sm text-ink-muted transition-colors hover:bg-hover"
                 onClick={() => setOpen(false)}
               >
                 Store Dashboard
@@ -255,7 +255,7 @@ export default function UserNav({ overlay = false }: { overlay?: boolean }) {
             {session.user?.isGroomer && (
               <Link
                 href="/groomer"
-                className="block rounded-lg px-3 py-2 text-sm text-ink-muted transition-colors hover:bg-surface"
+                className="block rounded-lg px-3 py-2 text-sm text-ink-muted transition-colors hover:bg-hover"
                 onClick={() => setOpen(false)}
               >
                 Groomer Schedule
@@ -265,7 +265,7 @@ export default function UserNav({ overlay = false }: { overlay?: boolean }) {
             {session.user?.isDoctor && (
               <Link
                 href="/doctor"
-                className="block rounded-lg px-3 py-2 text-sm text-ink-muted transition-colors hover:bg-surface"
+                className="block rounded-lg px-3 py-2 text-sm text-ink-muted transition-colors hover:bg-hover"
                 onClick={() => setOpen(false)}
               >
                 Clinic Schedule
@@ -275,7 +275,7 @@ export default function UserNav({ overlay = false }: { overlay?: boolean }) {
             {session.user?.isManager && (
               <Link
                 href="/manager"
-                className="block rounded-lg px-3 py-2 text-sm text-ink-muted transition-colors hover:bg-surface"
+                className="block rounded-lg px-3 py-2 text-sm text-ink-muted transition-colors hover:bg-hover"
                 onClick={() => setOpen(false)}
               >
                 Manager Dashboard
@@ -289,14 +289,14 @@ export default function UserNav({ overlay = false }: { overlay?: boolean }) {
               <>
                 <Link
                   href="/seller"
-                  className="block rounded-lg px-3 py-2 text-sm text-ink-muted transition-colors hover:bg-surface"
+                  className="block rounded-lg px-3 py-2 text-sm text-ink-muted transition-colors hover:bg-hover"
                   onClick={() => setOpen(false)}
                 >
                   Seller Dashboard
                 </Link>
                 <Link
                   href="/seller?tab=products"
-                  className="block rounded-lg px-3 py-2 text-sm text-ink-muted transition-colors hover:bg-surface"
+                  className="block rounded-lg px-3 py-2 text-sm text-ink-muted transition-colors hover:bg-hover"
                   onClick={() => setOpen(false)}
                 >
                   Track My Products
@@ -307,7 +307,7 @@ export default function UserNav({ overlay = false }: { overlay?: boolean }) {
             {session.user?.role === "DELIVERY" && (
               <Link
                 href="/delivery"
-                className="block rounded-lg px-3 py-2 text-sm text-ink-muted transition-colors hover:bg-surface"
+                className="block rounded-lg px-3 py-2 text-sm text-ink-muted transition-colors hover:bg-hover"
                 onClick={() => setOpen(false)}
               >
                 Delivery Runs
@@ -317,7 +317,7 @@ export default function UserNav({ overlay = false }: { overlay?: boolean }) {
             {session.user?.role === "ADMIN" && (
               <Link
                 href="/admin"
-                className="block rounded-lg px-3 py-2 text-sm text-ink-muted transition-colors hover:bg-surface"
+                className="block rounded-lg px-3 py-2 text-sm text-ink-muted transition-colors hover:bg-hover"
                 onClick={() => setOpen(false)}
               >
                 Admin Dashboard
@@ -327,7 +327,7 @@ export default function UserNav({ overlay = false }: { overlay?: boolean }) {
             <button
               type="button"
               onClick={() => void handleSignOut()}
-              className="block w-full rounded-lg px-3 py-2 text-left text-sm text-red-400 transition-colors hover:bg-surface"
+              className="block w-full rounded-lg px-3 py-2 text-left text-sm text-red-400 transition-colors hover:bg-hover"
             >
               Sign Out
             </button>

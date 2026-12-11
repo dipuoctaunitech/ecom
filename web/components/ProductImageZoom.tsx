@@ -44,7 +44,7 @@ export function ProductImageZoom({ src, alt }: ProductImageZoomProps) {
           <button
             type="button"
             onClick={() => setIsZoomed((value) => !value)}
-            className="absolute right-3 top-3 z-10 inline-flex items-center gap-2 rounded-full bg-white/90 px-3 py-1.5 text-xs font-medium text-ink shadow-sm transition hover:bg-white"
+            className="absolute right-3 top-3 z-10 inline-flex items-center gap-2 rounded-full bg-white/90 px-3 py-1.5 text-xs font-medium text-ink shadow-sm transition hover:bg-hover"
             aria-pressed={isZoomed}
             aria-label={
               isZoomed ? "Zoom out product image" : "Zoom in product image"

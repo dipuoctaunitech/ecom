@@ -9,6 +9,7 @@
   --color-surface: var(--surface);
   --color-surface-elevated: var(--surface-elevated);
   --color-line: var(--line);
+  --color-hover: var(--hover);
   --color-accent: var(--accent);
 
   --color-noir: #14241c;
@@ -29,6 +30,7 @@
   --surface: #eef5f0;
   --surface-elevated: #fbfdfb;
   --line: #d5e3da;
+  --hover: #e4e4e7;
   --accent: #1c3226;
   --highlight: #e86f4a;
   --highlight-dark: #c95533;
@@ -42,6 +44,7 @@
   --surface: #101a15;
   --surface-elevated: #18261e;
   --line: #2a3f34;
+  --hover: #3f3f46;
   --accent: #e8f2ec;
   --highlight: #f08a6a;
   --highlight-dark: #e86f4a;

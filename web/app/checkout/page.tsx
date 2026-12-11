@@ -368,7 +368,7 @@ export default function CheckoutPage() {
             </Link>
             <Link
               href="/"
-              className="inline-flex h-12 items-center justify-center border border-line bg-surface-elevated px-8 text-sm font-medium tracking-wide text-ink transition-colors duration-200 hover:bg-surface"
+              className="inline-flex h-12 items-center justify-center border border-line bg-surface-elevated px-8 text-sm font-medium tracking-wide text-ink transition-colors duration-200 hover:bg-hover"
             >
               Return to Store
             </Link>

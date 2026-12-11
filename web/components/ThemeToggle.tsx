@@ -28,7 +28,7 @@ export default function ThemeToggle({ overlay = false }: { overlay?: boolean }) 
       className={
         overlay
           ? "rounded-lg p-2 text-white transition-colors hover:bg-white/20 [text-shadow:0_1px_8px_rgba(0,0,0,0.7)]"
-          : "rounded-lg p-2 text-ink-muted transition-colors hover:bg-surface-elevated hover:text-ink"
+          : "rounded-lg p-2 text-ink-muted transition-colors hover:bg-hover hover:text-ink"
       }
     >
       <Icon className="h-5 w-5" strokeWidth={overlay ? 2.25 : 2} />

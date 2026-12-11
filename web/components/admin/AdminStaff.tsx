@@ -308,7 +308,7 @@ function StaffTable({
               {rows.map((row) => (
                 <tr
                   key={row.id}
-                  className="transition-colors hover:bg-surface/60"
+                  className="transition-colors hover:bg-hover"
                 >
                   <td className="px-5 py-4">
                     <div className="text-sm font-medium text-ink">
@@ -337,7 +337,7 @@ function StaffTable({
                       type="button"
                       onClick={() => onToggleActive(row)}
                       disabled={isPending}
-                      className="border border-line bg-surface px-3 py-1.5 text-xs font-medium uppercase tracking-wide text-ink transition-colors hover:bg-surface-elevated disabled:cursor-not-allowed disabled:opacity-50"
+                      className="border border-line bg-surface px-3 py-1.5 text-xs font-medium uppercase tracking-wide text-ink transition-colors hover:bg-hover disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {row.isActive ? "Deactivate" : "Activate"}
                     </button>

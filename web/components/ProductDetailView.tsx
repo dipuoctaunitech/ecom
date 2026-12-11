@@ -260,7 +260,7 @@ export function ProductDetailView({
                   type="button"
                   onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                   disabled={!canAdd || selectedQuantity <= 1}
-                  className="flex h-10 w-10 items-center justify-center text-ink transition-colors hover:bg-surface-elevated disabled:cursor-not-allowed disabled:opacity-40"
+                  className="flex h-10 w-10 items-center justify-center text-ink transition-colors hover:bg-hover disabled:cursor-not-allowed disabled:opacity-40"
                   aria-label="Decrease quantity"
                 >
                   <Minus className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -274,7 +274,7 @@ export function ProductDetailView({
                     setQuantity((q) => Math.min(remainingStock, q + 1))
                   }
                   disabled={!canAdd || selectedQuantity >= remainingStock}
-                  className="flex h-10 w-10 items-center justify-center text-ink transition-colors hover:bg-surface-elevated disabled:cursor-not-allowed disabled:opacity-40"
+                  className="flex h-10 w-10 items-center justify-center text-ink transition-colors hover:bg-hover disabled:cursor-not-allowed disabled:opacity-40"
                   aria-label="Increase quantity"
                 >
                   <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />

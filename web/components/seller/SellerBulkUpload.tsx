@@ -19,6 +19,9 @@ import {
 } from "@/app/actions/seller"
 import {
   emptyProductSheetRow,
+  fillRowFromCategories,
+  newCategoryNames,
+  PRODUCT_IMPORT_BATCH_SIZE,
   PRODUCT_SHEET_COLUMNS,
   PRODUCT_SHEET_MAX_ROWS,
   productToSheetRow,
@@ -42,8 +45,8 @@ const REQUIRED_KEYS: ProductSheetKey[] = [
 const DEFAULT_PLACEHOLDERS: Partial<Record<ProductSheetKey, string>> = {
   description: "Leave blank to use the product title",
   brand: "e.g. namma pets Club",
-  animals: "e.g. Dogs, Cats",
-  tags: "e.g. food, treats",
+  animals: "For rows whose category names no animal, e.g. Dogs, Cats",
+  tags: "Leave blank to use the category as tags",
   categories: "e.g. Food",
   price: "e.g. 499",
   stock: "e.g. 10",
@@ -70,6 +73,24 @@ const CELL_WIDTH: Partial<Record<ProductSheetKey, string>> = {
 const EDITABLE_COLUMNS = PRODUCT_SHEET_COLUMNS.filter(
   (column) => column.key !== "id"
 )
+
+const ROW_RENDER_STEP = 100
+const CATEGORY_DERIVED_KEYS: ProductSheetKey[] = ["animals", "tags"]
+
+function applyDefaults(
+  row: ProductSheetRow,
+  defaults: Partial<Record<ProductSheetKey, string>>,
+  keys: (key: ProductSheetKey) => boolean
+): ProductSheetRow {
+  const next = { ...row }
+  for (const [key, value] of Object.entries(defaults) as [
+    ProductSheetKey,
+    string,
+  ][]) {
+    if (keys(key) && !next[key].trim() && value.trim()) next[key] = value.trim()
+  }
+  return next
+}
 
 let draftCounter = 0
 function toDraft(row: ProductSheetRow): DraftRow {
@@ -109,6 +130,11 @@ export default function SellerBulkUpload({
   const [onlyIssues, setOnlyIssues] = useState(false)
   const [isDragging, setIsDragging] = useState(false)
   const [isReading, setIsReading] = useState(false)
+  const [renderLimit, setRenderLimit] = useState(ROW_RENDER_STEP)
+  const [importProgress, setImportProgress] = useState<{
+    done: number
+    total: number
+  } | null>(null)
   const [isImporting, startImport] = useTransition()
 
   const categoryNames = useMemo(
@@ -120,8 +146,17 @@ export default function SellerBulkUpload({
     () =>
       drafts.map((draft) => ({
         ...draft,
-        errors: validateProductSheetRow(draft.row, categoryNames).errors,
+        errors: validateProductSheetRow(draft.row).errors,
       })),
+    [drafts]
+  )
+
+  const categoriesToCreate = useMemo(
+    () =>
+      newCategoryNames(
+        drafts.map((draft) => draft.row),
+        categoryNames
+      ),
     [drafts, categoryNames]
   )
 
@@ -145,13 +180,15 @@ export default function SellerBulkUpload({
   ) => {
     const { rowsFromRawSheet } = await loadSheetTools()
     const rows = rowsFromRawSheet(sheet, columnMapping).map((row) => {
-      const next = { ...row }
-      for (const [key, value] of Object.entries(defaults) as [
-        ProductSheetKey,
-        string,
-      ][]) {
-        if (!next[key].trim() && value.trim()) next[key] = value.trim()
-      }
+      const isDerived = (key: ProductSheetKey) =>
+        CATEGORY_DERIVED_KEYS.includes(key)
+      const next = applyDefaults(
+        fillRowFromCategories(
+          applyDefaults(row, defaults, (key) => !isDerived(key))
+        ),
+        defaults,
+        isDerived
+      )
       if (!next.description.trim() && next.title.trim()) {
         next.description = next.title
       }
@@ -159,6 +196,7 @@ export default function SellerBulkUpload({
     })
     setDrafts(rows.map(toDraft))
     setOnlyIssues(false)
+    setRenderLimit(ROW_RENDER_STEP)
     setIsMapping(false)
   }
 
@@ -175,7 +213,7 @@ export default function SellerBulkUpload({
       setFieldDefaults({})
       setFileName(file.name)
       setDrafts([])
-      if (sheet.mapping.includes("title")) {
+      if (REQUIRED_KEYS.every((key) => sheet.mapping.includes(key))) {
         await buildDrafts(sheet, sheet.mapping, {})
       } else {
         setIsMapping(true)
@@ -244,8 +282,31 @@ export default function SellerBulkUpload({
     if (drafts.length === 0 || blockingCount > 0) return
     setError("")
     startImport(async () => {
+      const rows = drafts.map((d) => d.row)
+      const results: Awaited<ReturnType<typeof importSellerProducts>> = []
+      let processed = 0
+      let batchError = ""
+      setImportProgress({ done: 0, total: rows.length })
+      for (let start = 0; start < rows.length; start += PRODUCT_IMPORT_BATCH_SIZE) {
+        try {
+          const batch = await importSellerProducts(
+            rows.slice(start, start + PRODUCT_IMPORT_BATCH_SIZE)
+          )
+          results.push(
+            ...batch.map((result) => ({ ...result, index: result.index + start }))
+          )
+          processed = Math.min(start + PRODUCT_IMPORT_BATCH_SIZE, rows.length)
+          setImportProgress({ done: processed, total: rows.length })
+        } catch (err) {
+          batchError = `${
+            err instanceof Error ? err.message : "Import failed."
+          } Rows ${processed + 1}–${rows.length} were not imported; they are kept below.`
+          break
+        }
+      }
+      setImportProgress(null)
+
       try {
-        const results = await importSellerProducts(drafts.map((d) => d.row))
         const failed = new Map(
           results
             .filter((result) => result.status === "error")
@@ -266,15 +327,17 @@ export default function SellerBulkUpload({
                 : draft.row,
               serverError: failed.get(index),
             }))
-            .filter((draft) => draft.serverError)
+            .filter((draft, index) => draft.serverError || index >= processed)
         )
         setSummary({
           created: results.filter((r) => r.status === "created").length,
           updated: results.filter((r) => r.status === "updated").length,
           failed: failed.size,
         })
-        if (failed.size > 0) setOnlyIssues(true)
+        if (failed.size > 0 && !batchError) setOnlyIssues(true)
+        setRenderLimit(ROW_RENDER_STEP)
         setRawSheet(null)
+        if (batchError) setError(batchError)
         router.refresh()
       } catch (err) {
         setError(err instanceof Error ? err.message : "Import failed.")
@@ -552,6 +615,18 @@ export default function SellerBulkUpload({
               ) : (
                 <span className="text-emerald-800"> · all rows valid</span>
               )}
+              {categoriesToCreate.length > 0 && (
+                <p
+                  className="mt-1 text-xs"
+                  title={categoriesToCreate.join(", ")}
+                >
+                  {categoriesToCreate.length} new categor
+                  {categoriesToCreate.length === 1 ? "y" : "ies"} will be
+                  created: {categoriesToCreate.slice(0, 6).join(", ")}
+                  {categoriesToCreate.length > 6 &&
+                    ` and ${categoriesToCreate.length - 6} more`}
+                </p>
+              )}
             </div>
             <div className="flex items-center gap-4 text-xs">
               {issueCount > 0 && (
@@ -605,7 +680,7 @@ export default function SellerBulkUpload({
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {visibleRows.map((draft) => {
+                {visibleRows.slice(0, renderLimit).map((draft) => {
                   const rowNumber =
                     drafts.findIndex((d) => d.key === draft.key) + 1
                   const hasIssue =
@@ -683,6 +758,16 @@ export default function SellerBulkUpload({
             </table>
           </div>
 
+          {visibleRows.length > renderLimit && (
+            <button
+              type="button"
+              onClick={() => setRenderLimit((limit) => limit + ROW_RENDER_STEP * 5)}
+              className="mt-3 w-full border border-line bg-surface py-2.5 text-xs font-medium uppercase tracking-wide text-ink-muted transition-colors hover:text-ink"
+            >
+              Showing {renderLimit} of {visibleRows.length} rows · show more
+            </button>
+          )}
+
           <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex gap-4 text-xs">
               <button
@@ -709,7 +794,9 @@ export default function SellerBulkUpload({
               className="border border-ink bg-ink px-6 py-3 text-xs font-medium uppercase tracking-wide text-white transition-colors hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {isImporting
-                ? "Importing…"
+                ? importProgress
+                  ? `Importing ${importProgress.done} / ${importProgress.total}…`
+                  : "Importing…"
                 : blockingCount > 0
                   ? `Fix ${blockingCount} row${blockingCount === 1 ? "" : "s"} to import`
                   : `Import ${drafts.length} product${drafts.length === 1 ? "" : "s"}`}

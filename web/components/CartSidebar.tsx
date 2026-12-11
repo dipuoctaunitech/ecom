@@ -123,7 +123,7 @@ export function CartSidebar() {
                           onClick={() =>
                             updateQuantity(product.id, quantity - 1)
                           }
-                          className="flex h-8 w-8 items-center justify-center text-ink transition-colors hover:bg-surface"
+                          className="flex h-8 w-8 items-center justify-center text-ink transition-colors hover:bg-hover"
                           aria-label="Decrease quantity"
                         >
                           <Minus className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -137,7 +137,7 @@ export function CartSidebar() {
                             updateQuantity(product.id, quantity + 1)
                           }
                           disabled={quantity >= product.stock}
-                          className="flex h-8 w-8 items-center justify-center text-ink transition-colors hover:bg-surface disabled:cursor-not-allowed disabled:opacity-40"
+                          className="flex h-8 w-8 items-center justify-center text-ink transition-colors hover:bg-hover disabled:cursor-not-allowed disabled:opacity-40"
                           aria-label={
                             quantity >= product.stock
                               ? "Maximum available quantity reached"

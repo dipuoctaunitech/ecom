@@ -217,7 +217,7 @@ export default function AdminOrderTable({
               data.orders.map((order) => (
                 <tr
                   key={order.id}
-                  className="transition-colors hover:bg-surface/60"
+                  className="transition-colors hover:bg-hover"
                 >
                   <td className="px-5 py-4">
                     <div className="text-sm font-medium text-ink">
@@ -348,7 +348,7 @@ export default function AdminOrderTable({
                     <button
                       type="button"
                       onClick={() => setInvoiceOrder(order)}
-                      className="inline-flex items-center gap-1.5 border border-line bg-surface px-3 py-1.5 text-xs font-medium uppercase tracking-wide text-ink transition-colors hover:bg-surface-elevated"
+                      className="inline-flex items-center gap-1.5 border border-line bg-surface px-3 py-1.5 text-xs font-medium uppercase tracking-wide text-ink transition-colors hover:bg-hover"
                     >
                       <FileText className="h-3.5 w-3.5" strokeWidth={1.75} />
                       View
@@ -381,7 +381,7 @@ export default function AdminOrderTable({
               type="button"
               onClick={() => goToPage(data.page - 1)}
               disabled={isPending || data.page <= 1}
-              className="inline-flex h-9 items-center gap-1 border border-line bg-surface-elevated px-3 text-sm text-ink transition-colors hover:bg-surface disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex h-9 items-center gap-1 border border-line bg-surface-elevated px-3 text-sm text-ink transition-colors hover:bg-hover disabled:cursor-not-allowed disabled:opacity-50"
             >
               <ChevronLeft className="h-4 w-4" strokeWidth={1.75} />
               Prev
@@ -390,7 +390,7 @@ export default function AdminOrderTable({
               type="button"
               onClick={() => goToPage(data.page + 1)}
               disabled={isPending || data.page >= data.totalPages}
-              className="inline-flex h-9 items-center gap-1 border border-line bg-surface-elevated px-3 text-sm text-ink transition-colors hover:bg-surface disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex h-9 items-center gap-1 border border-line bg-surface-elevated px-3 text-sm text-ink transition-colors hover:bg-hover disabled:cursor-not-allowed disabled:opacity-50"
             >
               Next
               <ChevronRight className="h-4 w-4" strokeWidth={1.75} />

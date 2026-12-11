@@ -156,7 +156,7 @@ export default function SellerInvoiceModal({
           <button
             type="button"
             onClick={onClose}
-            className="border border-line bg-surface px-4 py-2 text-xs font-medium uppercase tracking-wide text-ink transition-colors hover:bg-surface-elevated"
+            className="border border-line bg-surface px-4 py-2 text-xs font-medium uppercase tracking-wide text-ink transition-colors hover:bg-hover"
           >
             Close
           </button>

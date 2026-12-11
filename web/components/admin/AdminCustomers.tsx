@@ -168,7 +168,7 @@ export default function AdminCustomers({
               ) : (
                 customers.map((customer) => (
                   <Fragment key={customer.id}>
-                    <tr className="transition-colors hover:bg-surface/60">
+                    <tr className="transition-colors hover:bg-hover">
                       <td className="px-5 py-4">
                         <div className="text-sm font-medium text-ink">
                           {customer.name || "Unnamed"}
@@ -287,7 +287,7 @@ export default function AdminCustomers({
                 tickets.map((ticket) => (
                   <tr
                     key={ticket.id}
-                    className="transition-colors hover:bg-surface/60"
+                    className="transition-colors hover:bg-hover"
                   >
                     <td className="px-5 py-4">
                       <div className="text-sm font-medium text-ink">

@@ -22,6 +22,7 @@ import {
 import { resolveProductImageUrl } from "@/lib/images"
 import { assertValidLoyaltyPoints, PRODUCT_MEDIA_MAX } from "@/lib/product-meta"
 import {
+  PRODUCT_IMPORT_BATCH_SIZE,
   PRODUCT_SHEET_MAX_ROWS,
   validateProductSheetRow,
   type ProductSheetRow,
@@ -515,8 +516,8 @@ export async function importSellerProducts(
   if (!Array.isArray(rows) || rows.length === 0) {
     throw new Error("Nothing to import.")
   }
-  if (rows.length > PRODUCT_SHEET_MAX_ROWS) {
-    throw new Error(`Upload up to ${PRODUCT_SHEET_MAX_ROWS} rows at a time.`)
+  if (rows.length > PRODUCT_IMPORT_BATCH_SIZE) {
+    throw new Error(`Send up to ${PRODUCT_IMPORT_BATCH_SIZE} rows per batch.`)
   }
 
   const categories = await prisma.category.findMany({
@@ -529,22 +530,55 @@ export async function importSellerProducts(
   )) {
     categoryIdByName.set(category.name.toLowerCase(), category.id)
   }
-  const categoryNames = categories.map((category) => category.name)
+
+  const validated = rows.map((row) => validateProductSheetRow(row))
+  const categoryErrors = new Map<string, string>()
+  let createdCategories = 0
+  for (const { value } of validated) {
+    for (const rawName of value?.categoryNames ?? []) {
+      const key = rawName.toLowerCase()
+      if (categoryIdByName.has(key) || categoryErrors.has(key)) continue
+      try {
+        const name = assertValidCategoryName(rawName)
+        const created = await prisma.category.create({
+          data: {
+            name,
+            slug: await uniqueCategorySlug(toCategorySlug(name)),
+            sellerId,
+          },
+          select: { id: true },
+        })
+        categoryIdByName.set(key, created.id)
+        createdCategories += 1
+      } catch (err) {
+        categoryErrors.set(
+          key,
+          err instanceof Error ? err.message : `Couldn't create “${rawName}”.`
+        )
+      }
+    }
+  }
 
   const results: ProductImportResult[] = []
 
-  for (const [index, row] of rows.entries()) {
+  for (const [index, { errors, value }] of validated.entries()) {
     try {
-      const { errors, value } = validateProductSheetRow(row, categoryNames)
       if (!value) {
         throw new Error(Object.values(errors).join(" "))
       }
 
       const { title, description, brand, animals, tags } =
         assertValidProductFields(value)
-      const categoryIds = value.categoryNames.map(
-        (name) => categoryIdByName.get(name.toLowerCase()) as string
-      )
+      const categoryIds = value.categoryNames.map((name) => {
+        const id = categoryIdByName.get(name.toLowerCase())
+        if (!id) {
+          throw new Error(
+            categoryErrors.get(name.toLowerCase()) ??
+              `Category “${name}” is unavailable.`
+          )
+        }
+        return id
+      })
 
       const data = {
         title,
@@ -601,7 +635,10 @@ export async function importSellerProducts(
     }
   }
 
-  if (results.some((result) => result.status !== "error")) {
+  if (
+    createdCategories > 0 ||
+    results.some((result) => result.status !== "error")
+  ) {
     revalidatePath("/seller")
     revalidatePath("/")
     revalidatePath("/items")

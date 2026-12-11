@@ -163,7 +163,7 @@ export function HeroCover() {
       <button
         type="button"
         onClick={toggleCart}
-        className="absolute bottom-8 right-6 z-20 flex h-14 items-center gap-2.5 rounded-full bg-white/95 px-6 text-base font-bold text-ink shadow-lg backdrop-blur-sm transition-colors hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white md:right-8"
+        className="absolute bottom-8 right-6 z-20 flex h-14 items-center gap-2.5 rounded-full bg-white/95 px-6 text-base font-bold text-ink shadow-lg backdrop-blur-sm transition-colors hover:bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white md:right-8"
         aria-label={`Open cart${itemCount > 0 ? `, ${itemCount} items` : ""}`}
       >
         <ShoppingBag className="h-5 w-5" strokeWidth={2.25} />

@@ -5,13 +5,16 @@ import {
 import {
   assertValidProductAnimals,
   assertValidProductTags,
+  CATEGORY_NAME_MAX,
   PRODUCT_BRAND_MAX,
   PRODUCT_DESCRIPTION_MAX,
   PRODUCT_LOCATION_MAX,
   PRODUCT_TITLE_MAX,
 } from "@/lib/validation"
 
-export const PRODUCT_SHEET_MAX_ROWS = 500
+export const PRODUCT_SHEET_MAX_ROWS = 5000
+/** Rows sent to the server per import call; larger sheets are imported in batches. */
+export const PRODUCT_IMPORT_BATCH_SIZE = 200
 export const PRODUCT_SHEET_NAME = "Products"
 
 export const PRODUCT_SHEET_COLUMNS = [
@@ -39,7 +42,7 @@ export const PRODUCT_SHEET_COLUMNS = [
   {
     key: "categories",
     header: "Categories",
-    hint: "Required. Comma separated category names, exactly as shown in your dashboard.",
+    hint: "Required. Comma separated category names (any case). New names are created as categories on import.",
     width: 24,
   },
   { key: "price", header: "Price (INR)", hint: "Required. Selling price.", width: 12 },
@@ -140,6 +143,23 @@ const HEADER_ALIASES: [ProductSheetKey, string[]][] = [
   ["locationCountry", ["country", "locationcountry"]],
 ]
 
+/**
+ * Inventory/accounting export columns that must never feed a product field,
+ * even though they contain words like "price", "store" or "quantity".
+ */
+const IGNORED_HEADERS = new Set([
+  "purchaseprice",
+  "onlinestoreprice",
+  "minimumstockquantity",
+  "minstockquantity",
+  "minimumstock",
+  "itemlocation",
+  "taxrate",
+  "inclusiveoftax",
+  "baseunitx",
+  "baseunit",
+])
+
 const EXACT_LOOKUP = new Map<string, ProductSheetKey>()
 for (const column of PRODUCT_SHEET_COLUMNS) {
   EXACT_LOOKUP.set(normalizeHeader(column.header), column.key)
@@ -162,8 +182,10 @@ export function matchProductSheetHeaders(
   const result: (ProductSheetKey | null)[] = normalized.map(() => null)
   const used = new Set<ProductSheetKey>()
 
+  const ignored = normalized.map((header) => IGNORED_HEADERS.has(header))
+
   normalized.forEach((header, index) => {
-    const key = header ? EXACT_LOOKUP.get(header) : undefined
+    const key = header && !ignored[index] ? EXACT_LOOKUP.get(header) : undefined
     if (key && !used.has(key)) {
       result[index] = key
       used.add(key)
@@ -175,6 +197,7 @@ export function matchProductSheetHeaders(
     const index = normalized.findIndex(
       (header, i) =>
         result[i] === null &&
+        !ignored[i] &&
         header.length > 0 &&
         aliases.some((alias) => alias.length >= 3 && header.includes(alias))
     )
@@ -189,9 +212,62 @@ export function matchProductSheetHeaders(
 
 export function splitList(value: string): string[] {
   return value
-    .split(/[,;\n]+/)
+    .split(/[,;\n]|<>/)
     .map((part) => part.trim())
     .filter(Boolean)
+}
+
+const ANIMAL_KEYWORDS: [(typeof PRODUCT_ANIMALS)[number], RegExp][] = [
+  ["Dogs", /\b(dogs?|pupp(y|ies)|canine)\b/i],
+  ["Cats", /\b(cats?|kittens?|feline)\b/i],
+  ["Birds", /\b(birds?|parrots?)\b/i],
+  ["Small Pets", /\b(small (pets?|animals?)|rabbits?|hamsters?|guinea pigs?)\b/i],
+  ["Fish", /\b(fish|aquarium)\b/i],
+  ["Reptiles", /\b(reptiles?|turtles?|tortoises?)\b/i],
+]
+
+/** Animals named in free text such as a category ("Dog Dry Food" → Dogs). */
+export function animalsFromText(text: string): string[] {
+  return ANIMAL_KEYWORDS.filter(([, pattern]) => pattern.test(text)).map(
+    ([animal]) => animal
+  )
+}
+
+/**
+ * Fills blank Animals and Tags from the row's categories: animals when a
+ * category names one, and the category names themselves as tags.
+ */
+export function fillRowFromCategories(row: ProductSheetRow): ProductSheetRow {
+  const categories = splitList(row.categories)
+  if (categories.length === 0) return row
+  const next = { ...row }
+  if (!next.animals.trim()) {
+    next.animals = Array.from(
+      new Set(categories.flatMap(animalsFromText))
+    ).join(", ")
+  }
+  if (!next.tags.trim()) {
+    next.tags = Array.from(
+      new Set(categories.map((name) => name.toLowerCase()))
+    ).join(", ")
+  }
+  return next
+}
+
+/** Category names in the rows that don't exist yet (case-insensitive). */
+export function newCategoryNames(
+  rows: ProductSheetRow[],
+  existingNames: string[]
+): string[] {
+  const known = new Set(existingNames.map((name) => name.toLowerCase()))
+  const found = new Map<string, string>()
+  for (const row of rows) {
+    for (const name of splitList(row.categories)) {
+      const key = name.toLowerCase()
+      if (!known.has(key) && !found.has(key)) found.set(key, name)
+    }
+  }
+  return Array.from(found.values())
 }
 
 function parseNumber(value: string): number | null {
@@ -220,12 +296,11 @@ function capture(fn: () => void): string | undefined {
 }
 
 /**
- * Validates one spreadsheet row. When `categoryNames` is given, category
- * names are also checked against what the seller can use.
+ * Validates one spreadsheet row. Category names are matched case-insensitively
+ * on import; names that don't exist yet are created for the seller.
  */
 export function validateProductSheetRow(
-  row: ProductSheetRow,
-  categoryNames?: string[]
+  row: ProductSheetRow
 ): { errors: ProductSheetErrors; value: ProductSheetInput | null } {
   const errors: ProductSheetErrors = {}
 
@@ -261,14 +336,8 @@ export function validateProductSheetRow(
   )
   if (requestedCategories.length === 0) {
     errors.categories = "Add at least one category."
-  } else if (categoryNames) {
-    const known = new Set(categoryNames.map((name) => name.toLowerCase()))
-    const unknown = requestedCategories.filter(
-      (name) => !known.has(name.toLowerCase())
-    )
-    if (unknown.length > 0) {
-      errors.categories = `Unknown: ${unknown.join(", ")}.`
-    }
+  } else if (requestedCategories.some((name) => name.length > CATEGORY_NAME_MAX)) {
+    errors.categories = `Each category must be ${CATEGORY_NAME_MAX} characters or less.`
   }
 
   const price = parseNumber(row.price)

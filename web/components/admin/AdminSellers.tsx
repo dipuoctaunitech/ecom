@@ -194,7 +194,7 @@ export default function AdminSellers({
               </thead>
               <tbody className="divide-y divide-line bg-surface-elevated">
                 {initialSellers.map((seller) => (
-                  <tr key={seller.id} className="transition-colors hover:bg-surface/60">
+                  <tr key={seller.id} className="transition-colors hover:bg-hover">
                     <td className="px-5 py-4">
                       <div className="text-sm font-medium text-ink">
                         {seller.name || "Unnamed seller"}
@@ -228,7 +228,7 @@ export default function AdminSellers({
                           )
                         }
                         disabled={isPending}
-                        className="border border-line bg-surface px-3 py-1.5 text-xs font-medium uppercase tracking-wide text-ink transition-colors hover:bg-surface-elevated disabled:cursor-not-allowed disabled:opacity-50"
+                        className="border border-line bg-surface px-3 py-1.5 text-xs font-medium uppercase tracking-wide text-ink transition-colors hover:bg-hover disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         Revoke seller
                       </button>
@@ -264,7 +264,7 @@ export default function AdminSellers({
               </thead>
               <tbody className="divide-y divide-line bg-surface-elevated">
                 {initialBuyers.map((buyer) => (
-                  <tr key={buyer.id} className="transition-colors hover:bg-surface/60">
+                  <tr key={buyer.id} className="transition-colors hover:bg-hover">
                     <td className="px-5 py-4">
                       <div className="text-sm font-medium text-ink">
                         {buyer.name || "Unnamed"}

@@ -244,7 +244,7 @@ export default function SellerDiscounts({
               codes.map((code) => (
                 <tr
                   key={code.id}
-                  className="transition-colors hover:bg-surface/60"
+                  className="transition-colors hover:bg-hover"
                 >
                   <td className="px-5 py-4 font-mono text-sm font-medium text-ink">
                     {code.code}

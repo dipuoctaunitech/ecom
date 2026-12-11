@@ -154,7 +154,7 @@ export default function AdminProductTable({
             <button
               type="button"
               onClick={() => setConfirmDeleteIds(null)}
-              className="border border-line bg-surface px-4 py-2 text-xs font-medium uppercase tracking-wide text-ink transition-colors hover:bg-surface-elevated"
+              className="border border-line bg-surface px-4 py-2 text-xs font-medium uppercase tracking-wide text-ink transition-colors hover:bg-hover"
             >
               Cancel
             </button>
@@ -228,7 +228,7 @@ export default function AdminProductTable({
               products.map((product) => (
                 <tr
                   key={product.id}
-                  className={`transition-colors hover:bg-surface/60 ${
+                  className={`transition-colors hover:bg-hover ${
                     product.isLowStock ? "bg-amber-50/50" : ""
                   }`}
                 >

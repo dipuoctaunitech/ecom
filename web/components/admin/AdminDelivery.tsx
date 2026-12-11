@@ -172,7 +172,7 @@ export default function AdminDelivery({
                 {initialDeliveryBoys.map((row) => (
                   <tr
                     key={row.id}
-                    className="transition-colors hover:bg-surface/60"
+                    className="transition-colors hover:bg-hover"
                   >
                     <td className="px-5 py-4 text-sm font-medium text-ink">
                       {row.name || "Unnamed"}
