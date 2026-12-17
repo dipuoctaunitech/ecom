@@ -553,80 +553,98 @@ export async function importSellerProducts(
     }
   }
 
-  const results: ProductImportResult[] = []
+  const updateIds = validated
+    .map(({ value }) => value?.id)
+    .filter((id): id is string => Boolean(id))
+  const existingProductIds = new Set(
+    updateIds.length > 0
+      ? (
+          await prisma.product.findMany({
+            where: { id: { in: updateIds }, sellerId, deletedAt: null },
+            select: { id: true },
+          })
+        ).map((p) => p.id)
+      : []
+  )
 
-  for (const [index, { errors, value }] of validated.entries()) {
-    try {
-      if (!value) {
-        throw new Error(Object.values(errors).join(" "))
-      }
+  const results: ProductImportResult[] = new Array(validated.length)
+  const WRITE_CONCURRENCY = 20
 
-      const { title, description, brand, animals, tags } =
-        assertValidProductFields(value)
-      const categoryIds = value.categoryNames.map((name) => {
-        const id = categoryIdByName.get(name.toLowerCase())
-        if (!id) {
-          throw new Error(
-            categoryErrors.get(name.toLowerCase()) ??
-              `Category “${name}” is unavailable.`
-          )
+  for (let start = 0; start < validated.length; start += WRITE_CONCURRENCY) {
+    const chunk = validated.slice(start, start + WRITE_CONCURRENCY)
+    await Promise.all(
+      chunk.map(async ({ errors, value }, offset) => {
+        const index = start + offset
+        try {
+          if (!value) {
+            throw new Error(Object.values(errors).join(" "))
+          }
+
+          const { title, description, brand, animals, tags } =
+            assertValidProductFields(value)
+          const categoryIds = value.categoryNames.map((name) => {
+            const id = categoryIdByName.get(name.toLowerCase())
+            if (!id) {
+              throw new Error(
+                categoryErrors.get(name.toLowerCase()) ??
+                  `Category “${name}” is unavailable.`
+              )
+            }
+            return id
+          })
+
+          const data = {
+            title,
+            description,
+            brand,
+            animals,
+            tags,
+            price: value.price,
+            compareAtPrice: value.compareAtPrice,
+            stock: value.stock,
+            loyaltyPoints: value.loyaltyPoints,
+            locationName: value.locationName,
+            locationAddress: value.locationAddress,
+            locationCity: value.locationCity,
+            locationCountry: value.locationCountry,
+          }
+
+          if (value.id) {
+            if (!existingProductIds.has(value.id)) {
+              throw new Error(
+                "Product ID not found in your shop. Clear it to add as a new product."
+              )
+            }
+            await prisma.product.update({
+              where: { id: value.id },
+              data: {
+                ...data,
+                categories: { set: categoryIds.map((id) => ({ id })) },
+              },
+            })
+            results[index] = { index, status: "updated", productId: value.id }
+          } else {
+            const created = await prisma.product.create({
+              data: {
+                ...data,
+                images: [],
+                sellerId,
+                categories: { connect: categoryIds.map((id) => ({ id })) },
+              },
+              select: { id: true },
+            })
+            results[index] = { index, status: "created", productId: created.id }
+          }
+        } catch (err) {
+          results[index] = {
+            index,
+            status: "error",
+            message:
+              err instanceof Error ? err.message : "Could not save this row.",
+          }
         }
-        return id
       })
-
-      const data = {
-        title,
-        description,
-        brand,
-        animals,
-        tags,
-        price: value.price,
-        compareAtPrice: value.compareAtPrice,
-        stock: value.stock,
-        loyaltyPoints: value.loyaltyPoints,
-        locationName: value.locationName,
-        locationAddress: value.locationAddress,
-        locationCity: value.locationCity,
-        locationCountry: value.locationCountry,
-      }
-
-      if (value.id) {
-        const existing = await prisma.product.findFirst({
-          where: { id: value.id, sellerId, deletedAt: null },
-          select: { id: true },
-        })
-        if (!existing) {
-          throw new Error(
-            "Product ID not found in your shop. Clear it to add as a new product."
-          )
-        }
-        await prisma.product.update({
-          where: { id: value.id },
-          data: {
-            ...data,
-            categories: { set: categoryIds.map((id) => ({ id })) },
-          },
-        })
-        results.push({ index, status: "updated", productId: value.id })
-      } else {
-        const created = await prisma.product.create({
-          data: {
-            ...data,
-            images: [],
-            sellerId,
-            categories: { connect: categoryIds.map((id) => ({ id })) },
-          },
-          select: { id: true },
-        })
-        results.push({ index, status: "created", productId: created.id })
-      }
-    } catch (err) {
-      results.push({
-        index,
-        status: "error",
-        message: err instanceof Error ? err.message : "Could not save this row.",
-      })
-    }
+    )
   }
 
   if (

@@ -278,7 +278,7 @@ export default function SellerBulkUpload({
   }
 
   const handleImport = () => {
-    if (drafts.length === 0 || blockingCount > 0) return
+    if (drafts.length === 0) return
     setError("")
     startImport(async () => {
       const rows = drafts.map((d) => d.row)
@@ -335,7 +335,7 @@ export default function SellerBulkUpload({
         })
         if (failed.size > 0 && !batchError) setOnlyIssues(true)
         setRenderLimit(ROW_RENDER_STEP)
-        setRawSheet(null)
+        if (failed.size === 0 && !batchError) setRawSheet(null)
         if (batchError) setError(batchError)
         router.refresh()
       } catch (err) {
@@ -787,16 +787,14 @@ export default function SellerBulkUpload({
             <button
               type="button"
               onClick={handleImport}
-              disabled={isImporting || blockingCount > 0 || drafts.length === 0}
+              disabled={isImporting || drafts.length === 0}
               className="border border-ink bg-ink px-6 py-3 text-xs font-medium uppercase tracking-wide text-white transition-colors hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {isImporting
                 ? importProgress
                   ? `Importing ${importProgress.done} / ${importProgress.total}…`
                   : "Importing…"
-                : blockingCount > 0
-                  ? `Fix ${blockingCount} row${blockingCount === 1 ? "" : "s"} to import`
-                  : `Import ${drafts.length} product${drafts.length === 1 ? "" : "s"}`}
+                : `Import ${drafts.length} product${drafts.length === 1 ? "" : "s"}`}
             </button>
           </div>
           <p className="mt-3 text-right text-xs text-ink-muted">

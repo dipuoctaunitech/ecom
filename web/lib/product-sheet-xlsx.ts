@@ -182,6 +182,7 @@ export function rowsFromRawSheet(
       mapping.forEach((key, index) => {
         if (!key) return
         const value = String(cells[index] ?? "").trim()
+        if (!value) return
         row[key] = row[key] ? `${row[key]}, ${value}` : value
       })
       return row
