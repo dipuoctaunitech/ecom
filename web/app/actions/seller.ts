@@ -496,6 +496,78 @@ export type ProductImportResult = {
   message?: string
 }
 
+function coerceProductSheetRow(row: ProductSheetRow) {
+  const title = row.title.trim() || "Untitled Product"
+  const description = row.description.trim() || title
+  const brand = row.brand.trim() || "Unbranded"
+
+  const animals = row.animals
+    .split(/[,;\n]+/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+  const tags = row.tags
+    .split(/[,;\n]+/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+  const categoryNames = Array.from(
+    new Map(
+      row.categories
+        .split(/[,;\n]+/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .map((name) => [name.toLowerCase(), name])
+    ).values()
+  )
+
+  const parsedPrice = Number(row.price.replace(/[^0-9.-]/g, ""))
+  const price =
+    row.price.trim() !== "" && Number.isFinite(parsedPrice) && parsedPrice >= 0
+      ? parsedPrice
+      : 0
+
+  const parsedMrp = Number(row.mrp.replace(/[^0-9.-]/g, ""))
+  const compareAtPrice =
+    row.mrp.trim() !== "" &&
+    Number.isFinite(parsedMrp) &&
+    parsedMrp > price
+      ? parsedMrp
+      : null
+
+  const parsedStock = Number(row.stock.replace(/[^0-9.-]/g, ""))
+  const stock =
+    row.stock.trim() !== "" &&
+    Number.isFinite(parsedStock) &&
+    parsedStock >= 0
+      ? Math.floor(parsedStock)
+      : 0
+
+  const parsedLoyalty = Number(row.loyaltyPoints.replace(/[^0-9.-]/g, ""))
+  const loyaltyPoints =
+    row.loyaltyPoints.trim() !== "" &&
+    Number.isFinite(parsedLoyalty) &&
+    parsedLoyalty >= 0
+      ? Math.floor(parsedLoyalty)
+      : 0
+
+  return {
+    id: row.id.trim() || null,
+    title,
+    description,
+    brand,
+    animals,
+    tags,
+    categoryNames,
+    price,
+    compareAtPrice,
+    stock,
+    loyaltyPoints,
+    locationName: row.locationName.trim() || null,
+    locationAddress: row.locationAddress.trim() || null,
+    locationCity: row.locationCity.trim() || null,
+    locationCountry: row.locationCountry.trim() || null,
+  }
+}
+
 /**
  * Creates or updates products from spreadsheet rows. Rows with a Product ID
  * update that listing; rows without one create a new listing (no media yet).
@@ -525,7 +597,10 @@ export async function importSellerProducts(
     categoryIdByName.set(category.name.toLowerCase(), category.id)
   }
 
-  const validated = rows.map((row) => validateProductSheetRow(row))
+  const validated = rows.map((row) => ({
+    errors: {},
+    value: coerceProductSheetRow(row),
+  }))
   const categoryErrors = new Map<string, string>()
   let createdCategories = 0
   for (const { value } of validated) {
@@ -576,12 +651,7 @@ export async function importSellerProducts(
       chunk.map(async ({ errors, value }, offset) => {
         const index = start + offset
         try {
-          if (!value) {
-            throw new Error(Object.values(errors).join(" "))
-          }
-
-          const { title, description, brand, animals, tags } =
-            assertValidProductFields(value)
+          const { title, description, brand, animals, tags } = value
           const categoryIds = value.categoryNames.map((name) => {
             const id = categoryIdByName.get(name.toLowerCase())
             if (!id) {
